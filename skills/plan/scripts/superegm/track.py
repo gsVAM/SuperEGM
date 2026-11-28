@@ -19,6 +19,7 @@ DERIVED_KINDS = ("handoff", "unit", "respec")  # the kinds of the derived tracks
 LINK_RE = re.compile(r"^(?:handoff:[A-Za-z0-9._-]+|unit:U\d{2,}|issue:#\d+|pr:#\d+|spec:\S+|commit:[0-9a-f]{7,40}"
                      r"|review:[A-Za-z0-9._-]+|url:\S+)$")  # the typed link strings of spec section 4.1
 OWNED_RE = re.compile(r"^T(\d+)$")
+DERIVED_RE = re.compile(r"^(?:h:[A-Za-z0-9._-]+|u:[A-Za-z0-9._-]+/U\d+|r:[A-Za-z0-9._-]+/R\d+)$")  # a derived id's form; that it names a row of the store is U114's check
 
 
 def register(subparsers):
@@ -27,13 +28,18 @@ def register(subparsers):
   a = action.add_parser("add", help="add an owned track and print its id")
   a.add_argument("--kind", required=True, help="one of " + ", ".join(k for k in KINDS if k not in DERIVED_KINDS))
   a.add_argument("--title", required=True)
+  a.add_argument("--origin", help="the track this one came from: an owned T<n>, or a derived h:<handoff>, u:<handoff>/<U>, r:<handoff>/R<n>")
   a.add_argument("--link", action="append", default=[], help="a typed link, as `issue:#301`; repeatable")
   a.add_argument("--runcard", help="the open track card this write runs under")
   k = action.add_parser("link", help="add a link to an owned track")
   k.add_argument("id")
   k.add_argument("link")
   k.add_argument("--runcard", help="the open track card this write runs under")
-  s = action.add_parser("set", help="set an owned track's status; `done` and `dropped` take --evidence")
+  o = action.add_parser("origin", help="set the origin of a track, owned or derived; a loop is refused")
+  o.add_argument("id")
+  o.add_argument("origin_id", metavar="origin_id")
+  o.add_argument("--runcard", help="the open track card this write runs under")
+  s = action.add_parser("set",help="set an owned track's status; `done` and `dropped` take --evidence")
   s.add_argument("id")
   s.add_argument("--status", required=True, help="one of " + ", ".join(STATUSES))
   s.add_argument("--evidence", help="the owner's word, stored as `owner: <text>`; required for done and dropped, refused otherwise")
@@ -75,16 +81,56 @@ def check_link(link: str) -> str:
   return link
 
 
+def check_id(data: dict, tid: str) -> str:
+  """`tid` as a track id: an owned `T<n>` that exists, or a derived id of the forms `h:<handoff>`, `u:<handoff>/<U>`
+  and `r:<handoff>/R<n>`."""
+  if OWNED_RE.match(tid):
+    owned(data, tid)
+  elif not DERIVED_RE.match(tid):
+    raise core.HandoffError(f"track: {tid!r} is not a track id: T<n>, h:<handoff>, u:<handoff>/<U> or r:<handoff>/R<n>")
+  return tid
+
+
+def origin_of(data: dict, tid: str):
+  """A track's origin: an owned track's `origin`, a derived track's stored edge, else the edge it reads from its handoff
+  (a unit's or respec's `h:<handoff>`), None for a handoff or a track with none."""
+  if OWNED_RE.match(tid):
+    return next((t.get("origin") for t in data["tracks"] if t.get("id") == tid), None)
+  if tid in data["origins"]:
+    return data["origins"][tid]
+  return "h:" + tid[2:].split("/", 1)[0] if tid.startswith(("u:", "r:")) else None
+
+
+def set_origin(st: core.Store, args) -> int:
+  data = load(st)
+  child, parent = check_id(data, args.id), check_id(data, args.origin_id)
+  seen, here = set(), parent
+  while here and here not in seen:  # the origin's own chain up: meeting `child` closes a loop
+    if here == child:
+      raise core.HandoffError(f"track: origin {parent} for {child} closes a loop: origins form a tree")
+    seen.add(here)
+    here = origin_of(data, here)
+  if OWNED_RE.match(child):
+    owned(data, child)["origin"] = parent
+  else:
+    data["origins"][child] = parent
+  save(st, data)
+  core.journal(st, f"track origin {child} {parent}")
+  print(f"{child} origin {parent}")
+  return 0
+
+
 def add(st: core.Store, args) -> int:
   if args.kind not in KINDS or args.kind in DERIVED_KINDS:
     raise core.HandoffError(f"track: {args.kind!r} is not a kind of an owned track: "
                             + ", ".join(k for k in KINDS if k not in DERIVED_KINDS))
   links = list(dict.fromkeys(check_link(link) for link in args.link))
   data = load(st)
+  origin = check_id(data, args.origin) if args.origin else None
   number = 1 + max((int(m.group(1)) for t in data["tracks"] if (m := OWNED_RE.match(str(t.get("id"))))), default=0)
   now = core.now_iso()
   data["tracks"].append({"id": f"T{number}", "title": args.title, "kind": args.kind, "status": "not started",
-                         "origin": None, "links": links, "evidence": None, "opened_at": now, "closed_at": None,
+                         "origin": origin, "links": links, "evidence": None, "opened_at": now, "closed_at": None,
                          "history": [{"at": now, "status": "not started", "by": "track add"}]})
   save(st, data)
   core.journal(st, f"track add T{number} {args.kind}")
@@ -127,4 +173,4 @@ def set_status(st: core.Store, args) -> int:
 def run(args):
   st = core.store(core.git_toplevel(Path.cwd()))
   core.require_runcard(args, SKILLS)
-  return {"add": add, "link": link, "set": set_status}[args.action](st, args)
+  return {"add": add, "link": link, "origin": set_origin, "set": set_status}[args.action](st, args)
