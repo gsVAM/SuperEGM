@@ -99,3 +99,46 @@ def test_track_set_requires_evidence(world, status, evidence, code, stored):
   assert code or {k: t1["history"][-1][k] for k in ("status", "by")} == {"status": status, "by": "track set"}
   assert code or status in ("in progress", "not started") or t1["closed_at"]
   assert reopened["evidence"] is None and reopened["closed_at"] is None
+
+
+def origin_in(world, tid):
+  """A `T<n>`'s `origin` field, a derived id's `origins` entry, None for neither."""
+  data = tracks_of(world)
+  if tid.startswith("T"):
+    return next((t["origin"] for t in data["tracks"] if t["id"] == tid), None)
+  return data["origins"].get(tid)
+
+
+@pytest.mark.parametrize("before, edge, ok", [
+    ([], ("T1", "T2"), True),
+    ([], ("T1", "T1"), False),
+    ([], ("T1", "T9"), False),
+    ([], ("T9", "T1"), False),
+    ([("T1", "T2")], ("T2", "T1"), False),
+    ([("T1", "T2"), ("T2", "T3")], ("T3", "T1"), False),
+    ([("h:H", "T1")], ("T1", "u:H/U1"), False),
+    ([("h:H", "T1")], ("T1", "r:H/R1"), False),
+    ([("u:H/U1", "T1")], ("T2", "u:H/U1"), True),
+    ([("u:H/U1", "T1")], ("T1", "u:H/U1"), False),
+    ([("u:H/U1", "T1")], ("h:H", "u:H/U1"), True),
+])
+def test_track_origin_refuses_a_cycle(world, before, edge, ok):
+  card = world.open_card("track", "store")
+  path = world.artifacts / "tracks/tracks.json"
+  for _ in range(3):
+    assert run(world, "track", "add", "--kind", "fix", "--title", "t", "--runcard", card).code == 0
+  for pair in before:
+    assert run(world, "track", "origin", *pair, "--runcard", card).code == 0
+  tracks_json_before, origin_before = path.read_text(encoding="utf-8"), origin_in(world, edge[0])
+  result = run(world, "track", "origin", *edge, "--runcard", card)
+  tracks_json_after, origin_after = path.read_text(encoding="utf-8"), origin_in(world, edge[0])
+  tracks_json = tracks_of(world)
+  added = run(world, "track", "add", "--kind", "fix", "--title", "t", "--origin", "T1", "--runcard", card)
+  t4 = by_id(world, "T4")
+  before_dangling = path.read_text(encoding="utf-8")
+  dangling = run(world, "track", "add", "--kind", "fix", "--title", "t", "--origin", "T9", "--runcard", card)
+  after_dangling = path.read_text(encoding="utf-8")
+  assert result.code == (0 if ok else 1) and (ok or tracks_json_after == tracks_json_before)
+  assert origin_after == (edge[1] if ok else origin_before)
+  assert all(k.startswith(("h:", "u:", "r:")) for k in tracks_json["origins"])
+  assert added.code == 0 and t4["origin"] == "T1" and dangling.code == 1 and after_dangling == before_dangling
