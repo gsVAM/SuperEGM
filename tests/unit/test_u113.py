@@ -5,12 +5,18 @@
 `tracks/tracks.json`, and `superegm track` that adds, sets, links, re-origins, shows, lists and finds them."""
 
 import argparse
+import fcntl
 import json
+import os
+import subprocess
+import sys
+import time
 from types import SimpleNamespace
 
 import pytest
 
 import superegm
+from conftest import HELPER
 from superegm import track
 
 
@@ -187,3 +193,49 @@ def test_track_show_and_list(world):
   assert listed[("--status", "done")] == ["T2"] and listed[("--kind", "release")] == ["T1"]
   assert shown.code == 0 and all(s in shown.out for s in ("T1", "T3", "not started", "done", "owner: x"))
   assert run_cards_after_show_list_find == run_cards_before
+
+
+def start(world, *argv):
+  """`superegm <argv>` as a process of its own, from the repository, in an environment free of any SUPEREGM_ variable."""
+  env = {k: v for k, v in os.environ.items() if not k.startswith("SUPEREGM_")}
+  return subprocess.Popen([sys.executable, str(HELPER), *[str(a) for a in argv]], env=env, cwd=str(world.repo),
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def track_cards(world):
+  """The `track` cards of the store, `{file name: card}`."""
+  return {p.name: json.loads(p.read_text(encoding="utf-8")) for p in (world.artifacts / "runcards").glob("track-*.json")}
+
+
+def test_track_writing_forms_open_their_own_card(world):
+  add = ("track", "add", "--kind", "fix", "--title", "t")
+  racing = [start(world, *add), start(world, *add)]
+  pair = SimpleNamespace(ids=[], cards=[])
+  for process in racing:
+    out, err = process.communicate(timeout=120)
+    assert process.returncode == 0, err
+    pair.ids.append(out.strip())
+  pair.cards = list(track_cards(world).values())
+  # the lock is held by someone else: a write waits for it, and opens no card until it has it
+  (world.artifacts / "tracks").mkdir(parents=True, exist_ok=True)
+  with open(world.artifacts / "tracks/tracks.lock", "a+") as held:
+    fcntl.flock(held, fcntl.LOCK_EX)
+    waiting = start(world, *add)
+    time.sleep(1)
+    blocked, cards_while_blocked = waiting.poll() is None, track_cards(world)
+    fcntl.flock(held, fcntl.LOCK_UN)
+  assert waiting.communicate(timeout=120)[0].strip() == "T3" and waiting.returncode == 0
+  assert blocked and len(cards_while_blocked) == 2 and len(track_cards(world)) == 3
+  before = set(track_cards(world))
+  typed = run(world, *add)
+  [card] = [c for name, c in track_cards(world).items() if name not in before]
+  closed_card = world.open_card("track", "store")
+  assert run(world, "runcard", "close", closed_card).code == 0
+  sweep_card, open_card = world.open_card("sweep", "store"), world.open_card("track", "store")
+  given = {name: run(world, *add, "--runcard", cid) for name, cid in
+           (("open track", open_card), ("closed track", closed_card), ("open sweep", sweep_card))}
+  open_track_card_after = json.loads(next(p for p in (world.artifacts / "runcards").glob(f"{open_card}.json")).read_text(encoding="utf-8"))
+  assert typed.code == 0 and (card["skill"], card["artifact"]) == ("track", "store") and card["closed_at"]
+  assert sorted(pair.ids) == ["T1", "T2"] and len(pair.cards) == 2 and all(c["closed_at"] for c in pair.cards)
+  assert given["open track"].code == 0 and not open_track_card_after["closed_at"]
+  assert all(given[c].code == 1 and given[c].err.startswith("superegm: runcard: ") for c in ("closed track", "open sweep"))
