@@ -142,3 +142,28 @@ def test_track_origin_refuses_a_cycle(world, before, edge, ok):
   assert origin_after == (edge[1] if ok else origin_before)
   assert all(k.startswith(("h:", "u:", "r:")) for k in tracks_json["origins"])
   assert added.code == 0 and t4["origin"] == "T1" and dangling.code == 1 and after_dangling == before_dangling
+
+
+@pytest.mark.parametrize("text, links, title, evidence, hit", [
+    ("#301", ["issue:#301"], "fix the cap", None, True),
+    ("#301", ["pr:#301"], "fix the cap", None, True),
+    ("#301", ["issue:#3010"], "fix the cap", None, False),
+    ("U104", ["unit:U104"], "spec findings", None, True),
+    ("U104", ["unit:U1040"], "spec findings", None, False),
+    ("u104", ["unit:U104"], "spec findings", None, False),
+    ("T1", [], "fix the cap", None, True),
+    ("cap", [], "fix the cap", None, True),
+    ("Cap", [], "fix the cap.", None, True),
+    ("ca", [], "fix the cap", None, False),
+    ("merged", [], "fix the cap", "owner: merged in #301", True),
+    ("the cap", [], "fix the cap", None, True),
+    ("fix cap", [], "fix the cap", None, False),
+    ("301", ["issue:#301"], "fix the cap", None, False),
+])
+def test_track_find_matches_whole_tokens(world, text, links, title, evidence, hit):
+  t1 = {"id": "T1", "title": title, "links": links, "evidence": evidence, "status": "done"}
+  (world.artifacts / "tracks").mkdir(parents=True)
+  (world.artifacts / "tracks/tracks.json").write_text(json.dumps({"tracks": [t1], "origins": {}}), encoding="utf-8")
+  found = run(world, "track", "find", text).out.splitlines()
+  assert track.matches(t1, text) is hit
+  assert len(found) == int(hit) and (not hit or found[0].startswith("done"))
