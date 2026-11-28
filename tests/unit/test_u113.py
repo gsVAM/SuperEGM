@@ -6,11 +6,32 @@
 
 import argparse
 import json
+from types import SimpleNamespace
 
 import pytest
 
 import superegm
 from superegm import track
+
+
+def run(world, *argv):
+  """`superegm <argv>` as written: its exit code, stdout and stderr."""
+  try:
+    code = world.main([str(a) for a in argv])
+  except SystemExit as stop:
+    code = stop.code
+  captured = world.capsys.readouterr()
+  return SimpleNamespace(code=code, out=captured.out, err=captured.err)
+
+
+def tracks_of(world):
+  """`tracks.json` as stored, None when the file is missing."""
+  path = world.artifacts / "tracks/tracks.json"
+  return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def by_id(world, tid):
+  return next(t for t in tracks_of(world)["tracks"] if t["id"] == tid)
 
 
 @pytest.mark.parametrize("held", [None, "{", "[]", '{"origins": {}}'])
@@ -31,3 +52,25 @@ def test_tracks_store_kind_and_load(world, held):
   assert superegm.require_runcard(argparse.Namespace(runcard=sweep_card), {"sweep"})["artifact"] == "store"
   with pytest.raises(superegm.HandoffError, match="^runcard: "):
     superegm.require_runcard(argparse.Namespace(runcard=wave_card), {"wave"})
+
+
+@pytest.mark.parametrize("kind, link, ok", [
+    ("release", "spec:docs/specs/2026-11-24-superegm-1.3-design.md", True), ("fix", "issue:#301", True),
+    ("feature", "pr:#302", True), ("redesign", "unit:U104", True), ("other", "handoff:2026-11-24-superegm-9ee0c2", True),
+    ("other", "commit:3233ebb", True), ("other", "review:spec-2026-11-24-superegm-1.3-design-c1", True),
+    ("other", "url:https://example.com/x", True),
+    ("wave", "issue:#301", False), ("handoff", "issue:#301", False), ("unit", "issue:#301", False),
+    ("respec", "issue:#301", False), ("fix", "issue:301", False), ("fix", "bug:7", False),
+])
+def test_track_add_numbers_owned_tracks(world, kind, link, ok):
+  card = world.open_card("track", "store")
+  added = run(world, "track", "add", "--kind", kind, "--title", "t", "--link", link, "--runcard", card)
+  t1 = tracks_of(world)["tracks"][0] if ok else None
+  linked = run(world, "track", "link", "T1", "pr:#303", "--runcard", card)
+  t1_after_link = by_id(world, "T1") if ok else None
+  bad = run(world, "track", "link", "T1", "bug:7", "--runcard", card)
+  assert added.code == (0 if ok else 1)
+  assert ok or not (world.artifacts / "tracks/tracks.json").exists()
+  assert not ok or ("T1" in added.out and {k: t1[k] for k in ("id", "kind", "status", "origin", "links", "evidence", "closed_at")}
+                    == {"id": "T1", "kind": kind, "status": "not started", "origin": None, "links": [link], "evidence": None, "closed_at": None})
+  assert not ok or (linked.code == 0 and t1_after_link["links"] == [link, "pr:#303"] and bad.code == 1)
