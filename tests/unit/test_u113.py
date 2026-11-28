@@ -74,3 +74,28 @@ def test_track_add_numbers_owned_tracks(world, kind, link, ok):
   assert not ok or ("T1" in added.out and {k: t1[k] for k in ("id", "kind", "status", "origin", "links", "evidence", "closed_at")}
                     == {"id": "T1", "kind": kind, "status": "not started", "origin": None, "links": [link], "evidence": None, "closed_at": None})
   assert not ok or (linked.code == 0 and t1_after_link["links"] == [link, "pr:#303"] and bad.code == 1)
+
+
+@pytest.mark.parametrize("status, evidence, code, stored", [
+    ("done", None, 1, None), ("dropped", None, 1, None),
+    ("done", "fixed in #301", 0, "owner: fixed in #301"), ("dropped", "superseded by T4", 0, "owner: superseded by T4"),
+    ("in progress", None, 0, None), ("in progress", "x", 1, None), ("not started", "x", 1, None), ("finished", None, 1, None),
+])
+def test_track_set_requires_evidence(world, status, evidence, code, stored):
+  card = world.open_card("track", "store")
+  for _ in range(2):
+    assert run(world, "track", "add", "--kind", "fix", "--title", "t", "--runcard", card).code == 0
+  assert run(world, "track", "set", "T2", "--status", "done", "--evidence", "y", "--runcard", card).code == 0
+  assert run(world, "track", "set", "T2", "--status", "in progress", "--runcard", card).code == 0
+  reopened = by_id(world, "T2")
+  path = world.artifacts / "tracks/tracks.json"
+  tracks_json_before = path.read_text(encoding="utf-8")
+  given = ("--evidence", evidence) if evidence else ()
+  result = run(world, "track", "set", "T1", "--status", status, *given, "--runcard", card)
+  tracks_json_after = path.read_text(encoding="utf-8")
+  t1 = by_id(world, "T1")
+  assert result.code == code and t1["evidence"] == stored
+  assert t1["status"] == (status if code == 0 else "not started") and (code == 0 or tracks_json_after == tracks_json_before)
+  assert code or {k: t1["history"][-1][k] for k in ("status", "by")} == {"status": status, "by": "track set"}
+  assert code or status in ("in progress", "not started") or t1["closed_at"]
+  assert reopened["evidence"] is None and reopened["closed_at"] is None
