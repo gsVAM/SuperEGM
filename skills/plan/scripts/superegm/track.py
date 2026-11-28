@@ -1,17 +1,26 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U113's owned tracks and the `track` subcommand (1.3 design sections 4.1 and 4.3).
 
-"""superegm track: the owned tracks `T<n>` of the store, kept in `<artifacts_dir>/tracks/tracks.json` (spec section 4.1)."""
+"""superegm track add|set|link|origin|show|list|find: the owned tracks `T<n>` of the store, kept in
+`<artifacts_dir>/tracks/tracks.json` (spec sections 4.1 and 4.3). A writing form (add, set, link, origin) holds an
+exclusive lock on `tracks/tracks.lock` for its whole run and runs under `--runcard <an open card of the track skill on the
+artifact store>`; typed without it, it opens a `track` card of its own once it holds the lock and closes it before releasing
+(opening it marks any other open `track` card on `store` interrupted). `show`, `list` and `find` write nothing and open no
+card. The derived tracks, the ones read from handoffs, units and respecs, are not here."""
 
+import contextlib
+import fcntl
 import json
 import re
 from pathlib import Path
 
 import superegm as core
+from superegm import runcard
 
 WRITES = frozenset(["tracks", "runcards"])  # the store kinds this subcommand writes
 CONFIG_DEFAULTS, INIT_STEP, DOCTOR_CHECKS = {}, "", None  # no config key, init line or doctor line of its own (U32)
 SKILLS = frozenset(["track"])  # the skills whose card this subcommand accepts
+LOCK_NAME = "tracks.lock"  # beside `tracks.json`, under `tracks/`
 KINDS = ("release", "handoff", "unit", "respec", "fix", "feature", "redesign", "other")
 WRITING = ("add", "link", "origin", "set")  # the actions that write, under a track card; the others read
 STATUSES =("not started", "in progress", "done", "dropped")
@@ -24,7 +33,7 @@ DERIVED_RE = re.compile(r"^(?:h:[A-Za-z0-9._-]+|u:[A-Za-z0-9._-]+/U\d+|r:[A-Za-z
 
 
 def register(subparsers):
-  p = core.add_parser(subparsers, "track", "add, link and show the owned tracks of the store", runcard=False)
+  p = core.add_parser(subparsers, "track", "add, set, link, re-origin, show, list and find the owned tracks of the store", runcard=False)
   action = p.add_subparsers(dest="action", required=True)
   a = action.add_parser("add", help="add an owned track and print its id")
   a.add_argument("--kind", required=True, help="one of " + ", ".join(k for k in KINDS if k not in DERIVED_KINDS))
@@ -246,8 +255,31 @@ def find(st: core.Store, args) -> int:
   return 0
 
 
+@contextlib.contextmanager
+def locked(st: core.Store):
+  """An exclusive `flock` on `tracks.lock` beside `tracks.json`, held for the whole run of a writing form (no GitHub call
+  runs under it), so two `track add`s cannot take the same `T<n>`."""
+  lock = st.path("tracks", "tracks").with_name(LOCK_NAME)
+  lock.parent.mkdir(parents=True, exist_ok=True)
+  with open(lock, "a+") as handle:
+    fcntl.flock(handle, fcntl.LOCK_EX)
+    try:
+      yield
+    finally:
+      fcntl.flock(handle, fcntl.LOCK_UN)
+
+
 def run(args):
   st = core.store(core.git_toplevel(Path.cwd()))
-  if args.action in WRITING:
-    core.require_runcard(args, SKILLS)
-  return {"add": add, "find": find, "link": link, "list": listing, "origin": set_origin, "set": set_status, "show": show}[args.action](st, args)
+  action = {"add": add, "find": find, "link": link, "list": listing, "origin": set_origin, "set": set_status, "show": show}[args.action]
+  if args.action not in WRITING:
+    return action(st, args)
+  with locked(st):
+    own = None if args.runcard else core.open_runcard(st, "track", "store")  # typed without --runcard: a card of its own, once the lock is held
+    try:
+      args.runcard = args.runcard or own
+      core.require_runcard(args, SKILLS)
+      return action(st, args)
+    finally:
+      if own:
+        runcard.close_card(st, own)
