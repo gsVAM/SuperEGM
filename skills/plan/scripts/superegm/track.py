@@ -40,7 +40,13 @@ def register(subparsers):
   o.add_argument("id")
   o.add_argument("origin_id", metavar="origin_id")
   o.add_argument("--runcard", help="the open track card this write runs under")
-  f = action.add_parser("find", help="one line per track an id, a link, a title or its evidence names, whole tokens only")
+  w = action.add_parser("show", help="show a track: its history, its origin chain and its children")
+  w.add_argument("id")
+  ls = action.add_parser("list", help="one line per track, status first")
+  ls.add_argument("--status", help="only the tracks of this status")
+  ls.add_argument("--kind", help="only the tracks of this kind")
+  ls.add_argument("--open", action="store_true", help="only the tracks neither done nor dropped")
+  f = action.add_parser("find",help="one line per track an id, a link, a title or its evidence names, whole tokens only")
   f.add_argument("text")
   s = action.add_parser("set", help="set an owned track's status; `done` and `dropped` take --evidence")
   s.add_argument("id")
@@ -192,7 +198,45 @@ def matches(track: dict, text: str) -> bool:
 
 
 def line(track: dict) -> str:
-  return f"{track.get('status', ''):<11} {track.get('id', ''):<6} {track.get('kind', ''):<9} {track.get('title', '')}"
+  """One track as a line, status first: status, id, kind and title, tab-separated."""
+  return "\t".join(str(track.get(key, "")) for key in ("status", "id", "kind", "title"))
+
+
+def order(track: dict) -> int:
+  return int(m.group(1)) if (m := OWNED_RE.match(str(track.get("id")))) else 0
+
+
+def listing(st: core.Store, args) -> int:
+  for track in sorted(load(st)["tracks"], key=order):
+    if (args.status in (None, track.get("status")) and args.kind in (None, track.get("kind"))
+        and not (args.open and track.get("status") in CLOSED)):
+      print(line(track))
+  return 0
+
+
+def show(st: core.Store, args) -> int:
+  data = load(st)
+  tid = check_id(data, args.id)
+  track = next((t for t in data["tracks"] if t.get("id") == tid), None)
+  print(line(track) if track else f"{tid}\t(derived)")
+  if track:
+    print(f"links: {', '.join(track.get('links') or []) or 'none'}")
+    print(f"evidence: {track.get('evidence') or 'none'}")
+    print("history:")
+    for entry in track.get("history") or []:
+      print(f"  {entry.get('at')}\t{entry.get('status')}\t{entry.get('by')}")
+  chain, seen, up = [], {tid}, origin_of(data, tid)
+  while up and up not in seen:
+    chain.append(up)
+    seen.add(up)
+    up = origin_of(data, up)
+  print("origin chain: " + (" <- ".join(chain) or "none"))
+  print("children:")
+  for kid in sorted(t["id"] for t in data["tracks"] if t.get("origin") == tid):
+    print("  " + line(next(t for t in data["tracks"] if t["id"] == kid)))
+  for kid in sorted(k for k, v in data["origins"].items() if v == tid):
+    print(f"  {kid}\t(derived)")
+  return 0
 
 
 def find(st: core.Store, args) -> int:
@@ -206,4 +250,4 @@ def run(args):
   st = core.store(core.git_toplevel(Path.cwd()))
   if args.action in WRITING:
     core.require_runcard(args, SKILLS)
-  return {"add": add, "find": find, "link": link, "origin": set_origin, "set": set_status}[args.action](st, args)
+  return {"add": add, "find": find, "link": link, "list": listing, "origin": set_origin, "set": set_status, "show": show}[args.action](st, args)
