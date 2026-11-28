@@ -13,7 +13,8 @@ WRITES = frozenset(["tracks", "runcards"])  # the store kinds this subcommand wr
 CONFIG_DEFAULTS, INIT_STEP, DOCTOR_CHECKS = {}, "", None  # no config key, init line or doctor line of its own (U32)
 SKILLS = frozenset(["track"])  # the skills whose card this subcommand accepts
 KINDS = ("release", "handoff", "unit", "respec", "fix", "feature", "redesign", "other")
-STATUSES = ("not started", "in progress", "done", "dropped")
+WRITING = ("add", "link", "origin", "set")  # the actions that write, under a track card; the others read
+STATUSES =("not started", "in progress", "done", "dropped")
 CLOSED = ("done", "dropped")  # the statuses that carry evidence
 DERIVED_KINDS = ("handoff", "unit", "respec")  # the kinds of the derived tracks, U114's: `add` refuses them
 LINK_RE = re.compile(r"^(?:handoff:[A-Za-z0-9._-]+|unit:U\d{2,}|issue:#\d+|pr:#\d+|spec:\S+|commit:[0-9a-f]{7,40}"
@@ -39,7 +40,9 @@ def register(subparsers):
   o.add_argument("id")
   o.add_argument("origin_id", metavar="origin_id")
   o.add_argument("--runcard", help="the open track card this write runs under")
-  s = action.add_parser("set",help="set an owned track's status; `done` and `dropped` take --evidence")
+  f = action.add_parser("find", help="one line per track an id, a link, a title or its evidence names, whole tokens only")
+  f.add_argument("text")
+  s = action.add_parser("set", help="set an owned track's status; `done` and `dropped` take --evidence")
   s.add_argument("id")
   s.add_argument("--status", required=True, help="one of " + ", ".join(STATUSES))
   s.add_argument("--evidence", help="the owner's word, stored as `owner: <text>`; required for done and dropped, refused otherwise")
@@ -170,7 +173,37 @@ def set_status(st: core.Store, args) -> int:
   return 0
 
 
+def words(text) -> list:
+  return re.findall(r"\w+", str(text or "").lower())
+
+
+def matches(track: dict, text: str) -> bool:
+  """The whole-token match of `track find`, `text` taken whole: an id or a link exactly (a link also by what follows its
+  type, so `#301` names `issue:#301` and never `issue:#3010`, `301` names none), a title or evidence holding `text`'s words
+  as a run of whole words, in order, without regard to case, punctuation separating words."""
+  if text == track.get("id") or any(text == l or text == l.partition(":")[2] for l in track.get("links") or []):
+    return True
+  wanted = words(text)
+  for field in (track.get("title"), track.get("evidence")):
+    have = words(field)
+    if wanted and any(have[i:i + len(wanted)] == wanted for i in range(len(have) - len(wanted) + 1)):
+      return True
+  return False
+
+
+def line(track: dict) -> str:
+  return f"{track.get('status', ''):<11} {track.get('id', ''):<6} {track.get('kind', ''):<9} {track.get('title', '')}"
+
+
+def find(st: core.Store, args) -> int:
+  for track in load(st)["tracks"]:
+    if matches(track, args.text):
+      print(line(track))
+  return 0
+
+
 def run(args):
   st = core.store(core.git_toplevel(Path.cwd()))
-  core.require_runcard(args, SKILLS)
-  return {"add": add, "link": link, "origin": set_origin, "set": set_status}[args.action](st, args)
+  if args.action in WRITING:
+    core.require_runcard(args, SKILLS)
+  return {"add": add, "find": find, "link": link, "origin": set_origin, "set": set_status}[args.action](st, args)
