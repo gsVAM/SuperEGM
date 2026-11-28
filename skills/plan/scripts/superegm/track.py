@@ -4,11 +4,34 @@
 """superegm track: the owned tracks `T<n>` of the store, kept in `<artifacts_dir>/tracks/tracks.json` (spec section 4.1)."""
 
 import json
+import re
+from pathlib import Path
 
 import superegm as core
 
 WRITES = frozenset(["tracks", "runcards"])  # the store kinds this subcommand writes
 CONFIG_DEFAULTS, INIT_STEP, DOCTOR_CHECKS = {}, "", None  # no config key, init line or doctor line of its own (U32)
+SKILLS = frozenset(["track"])  # the skills whose card this subcommand accepts
+KINDS = ("release", "handoff", "unit", "respec", "fix", "feature", "redesign", "other")
+DERIVED_KINDS = ("handoff", "unit", "respec")  # the kinds of the derived tracks, U114's: `add` refuses them
+LINK_RE = re.compile(r"^(?:handoff:[A-Za-z0-9._-]+|unit:U\d{2,}|issue:#\d+|pr:#\d+|spec:\S+|commit:[0-9a-f]{7,40}"
+                     r"|review:[A-Za-z0-9._-]+|url:\S+)$")  # the typed link strings of spec section 4.1
+OWNED_RE = re.compile(r"^T(\d+)$")
+
+
+def register(subparsers):
+  p = core.add_parser(subparsers, "track", "add, link and show the owned tracks of the store", runcard=False)
+  action = p.add_subparsers(dest="action", required=True)
+  a = action.add_parser("add", help="add an owned track and print its id")
+  a.add_argument("--kind", required=True, help="one of " + ", ".join(k for k in KINDS if k not in DERIVED_KINDS))
+  a.add_argument("--title", required=True)
+  a.add_argument("--link", action="append", default=[], help="a typed link, as `issue:#301`; repeatable")
+  a.add_argument("--runcard", help="the open track card this write runs under")
+  k = action.add_parser("link", help="add a link to an owned track")
+  k.add_argument("id")
+  k.add_argument("link")
+  k.add_argument("--runcard", help="the open track card this write runs under")
+  p.set_defaults(run=run, writes=WRITES)
 
 
 def load(store: core.Store) -> dict:
@@ -24,3 +47,57 @@ def load(store: core.Store) -> dict:
   if not isinstance(data, dict) or not isinstance(data.get("tracks"), list) or not isinstance(data.get("origins") or {}, dict):
     raise core.HandoffError(f"track: {path} is not a JSON object holding a `tracks` list")
   return {"tracks": data["tracks"], "origins": data.get("origins") or {}}
+
+
+def save(store: core.Store, data: dict) -> None:
+  core.atomic_write(store.path("tracks", "tracks"), {"tracks": data["tracks"], "origins": data["origins"]})
+
+
+def owned(data: dict, tid: str) -> dict:
+  """The owned track `tid`, else a `HandoffError`."""
+  found = next((t for t in data["tracks"] if t.get("id") == tid), None)
+  if not found:
+    raise core.HandoffError(f"track: {tid} is not an owned track")
+  return found
+
+
+def check_link(link: str) -> str:
+  if not LINK_RE.match(link):
+    raise core.HandoffError(f"track: {link!r} is not a link: handoff:<id>, unit:<U>, issue:#<n>, pr:#<n>, spec:<path>, "
+                            "commit:<sha>, review:<id> or url:<url>")
+  return link
+
+
+def add(st: core.Store, args) -> int:
+  if args.kind not in KINDS or args.kind in DERIVED_KINDS:
+    raise core.HandoffError(f"track: {args.kind!r} is not a kind of an owned track: "
+                            + ", ".join(k for k in KINDS if k not in DERIVED_KINDS))
+  links = list(dict.fromkeys(check_link(link) for link in args.link))
+  data = load(st)
+  number = 1 + max((int(m.group(1)) for t in data["tracks"] if (m := OWNED_RE.match(str(t.get("id"))))), default=0)
+  now = core.now_iso()
+  data["tracks"].append({"id": f"T{number}", "title": args.title, "kind": args.kind, "status": "not started",
+                         "origin": None, "links": links, "evidence": None, "opened_at": now, "closed_at": None,
+                         "history": [{"at": now, "status": "not started", "by": "track add"}]})
+  save(st, data)
+  core.journal(st, f"track add T{number} {args.kind}")
+  print(f"T{number}")
+  return 0
+
+
+def link(st: core.Store, args) -> int:
+  new = check_link(args.link)
+  data = load(st)
+  track = owned(data, args.id)
+  if new not in track["links"]:
+    track["links"].append(new)
+    save(st, data)
+    core.journal(st, f"track link {args.id} {new}")
+  print(f"{args.id} links: {', '.join(track['links'])}")
+  return 0
+
+
+def run(args):
+  st = core.store(core.git_toplevel(Path.cwd()))
+  core.require_runcard(args, SKILLS)
+  return {"add": add, "link": link}[args.action](st, args)
