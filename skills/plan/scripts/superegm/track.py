@@ -13,6 +13,8 @@ WRITES = frozenset(["tracks", "runcards"])  # the store kinds this subcommand wr
 CONFIG_DEFAULTS, INIT_STEP, DOCTOR_CHECKS = {}, "", None  # no config key, init line or doctor line of its own (U32)
 SKILLS = frozenset(["track"])  # the skills whose card this subcommand accepts
 KINDS = ("release", "handoff", "unit", "respec", "fix", "feature", "redesign", "other")
+STATUSES = ("not started", "in progress", "done", "dropped")
+CLOSED = ("done", "dropped")  # the statuses that carry evidence
 DERIVED_KINDS = ("handoff", "unit", "respec")  # the kinds of the derived tracks, U114's: `add` refuses them
 LINK_RE = re.compile(r"^(?:handoff:[A-Za-z0-9._-]+|unit:U\d{2,}|issue:#\d+|pr:#\d+|spec:\S+|commit:[0-9a-f]{7,40}"
                      r"|review:[A-Za-z0-9._-]+|url:\S+)$")  # the typed link strings of spec section 4.1
@@ -31,6 +33,11 @@ def register(subparsers):
   k.add_argument("id")
   k.add_argument("link")
   k.add_argument("--runcard", help="the open track card this write runs under")
+  s = action.add_parser("set", help="set an owned track's status; `done` and `dropped` take --evidence")
+  s.add_argument("id")
+  s.add_argument("--status", required=True, help="one of " + ", ".join(STATUSES))
+  s.add_argument("--evidence", help="the owner's word, stored as `owner: <text>`; required for done and dropped, refused otherwise")
+  s.add_argument("--runcard", help="the open track card this write runs under")
   p.set_defaults(run=run, writes=WRITES)
 
 
@@ -97,7 +104,27 @@ def link(st: core.Store, args) -> int:
   return 0
 
 
+def set_status(st: core.Store, args) -> int:
+  if args.status not in STATUSES:
+    raise core.HandoffError(f"track: {args.status!r} is not a status: " + ", ".join(STATUSES))
+  given = (args.evidence or "").strip()
+  if args.status in CLOSED and not given:
+    raise core.HandoffError(f"track: {args.status} needs --evidence")
+  if args.status not in CLOSED and args.evidence is not None:
+    raise core.HandoffError(f"track: --evidence belongs to {' and '.join(CLOSED)} alone, not {args.status}")
+  data = load(st)
+  track = owned(data, args.id)
+  now = core.now_iso()
+  closed = args.status in CLOSED
+  track["status"], track["evidence"], track["closed_at"] = args.status, f"owner: {given}" if closed else None, now if closed else None
+  track.setdefault("history", []).append({"at": now, "status": args.status, "by": "track set"})
+  save(st, data)
+  core.journal(st, f"track set {args.id} {args.status}")
+  print(f"{args.id} {args.status}")
+  return 0
+
+
 def run(args):
   st = core.store(core.git_toplevel(Path.cwd()))
   core.require_runcard(args, SKILLS)
-  return {"add": add, "link": link}[args.action](st, args)
+  return {"add": add, "link": link, "set": set_status}[args.action](st, args)
