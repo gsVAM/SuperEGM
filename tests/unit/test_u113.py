@@ -167,3 +167,23 @@ def test_track_find_matches_whole_tokens(world, text, links, title, evidence, hi
   found = run(world, "track", "find", text).out.splitlines()
   assert track.matches(t1, text) is hit
   assert len(found) == int(hit) and (not hit or found[0].startswith("done"))
+
+
+def test_track_show_and_list(world):
+  card = world.open_card("track", "store")
+  for argv in (("add", "--kind", "release", "--title", "1.3 release"), ("set", "T1", "--status", "done", "--evidence", "y"),
+               ("set", "T1", "--status", "not started"),
+               ("add", "--kind", "fix", "--title", "a fix", "--origin", "T1"), ("set", "T2", "--status", "done", "--evidence", "x"),
+               ("add", "--kind", "other", "--title", "a loose end", "--origin", "T2")):
+    assert run(world, "track", *argv, "--runcard", card).code == 0
+  cards = lambda: {p.name: p.read_text(encoding="utf-8") for p in (world.artifacts / "runcards").glob("*.json")}
+  run_cards_before = cards()
+  ids = lambda *argv: [row.split("\t")[1] for row in run(world, "track", "list", *argv).out.splitlines()]
+  listed = {argv: ids(*argv) for argv in ((), ("--open",), ("--status", "done"), ("--kind", "release"))}
+  shown = run(world, "track", "show", "T2")
+  run(world, "track", "find", "T2")
+  run_cards_after_show_list_find = cards()
+  assert listed[()] == ["T1", "T2", "T3"] and listed[("--open",)] == ["T1", "T3"]
+  assert listed[("--status", "done")] == ["T2"] and listed[("--kind", "release")] == ["T1"]
+  assert shown.code == 0 and all(s in shown.out for s in ("T1", "T3", "not started", "done", "owner: x"))
+  assert run_cards_after_show_list_find == run_cards_before
