@@ -23,7 +23,7 @@ SKILLS = frozenset(["track"])  # the skills whose card this subcommand accepts
 LOCK_NAME = "tracks.lock"  # beside `tracks.json`, under `tracks/`
 KINDS = ("release", "handoff", "unit", "respec", "fix", "feature", "redesign", "other")
 WRITING = ("add", "link", "origin", "set")  # the actions that write, under a track card; the others read
-STATUSES =("not started", "in progress", "done", "dropped")
+STATUSES = ("not started", "in progress", "done", "dropped")
 CLOSED = ("done", "dropped")  # the statuses that carry evidence
 DERIVED_KINDS = ("handoff", "unit", "respec")  # the kinds of the derived tracks, U114's: `add` refuses them
 LINK_RE = re.compile(r"^(?:handoff:[A-Za-z0-9._-]+|unit:U\d{2,}|issue:#\d+|pr:#\d+|spec:\S+|commit:[0-9a-f]{7,40}"
@@ -55,7 +55,7 @@ def register(subparsers):
   ls.add_argument("--status", help="only the tracks of this status")
   ls.add_argument("--kind", help="only the tracks of this kind")
   ls.add_argument("--open", action="store_true", help="only the tracks neither done nor dropped")
-  f = action.add_parser("find",help="one line per track an id, a link, a title or its evidence names, whole tokens only")
+  f = action.add_parser("find", help="one line per track an id, a link, a title or its evidence names, whole tokens only")
   f.add_argument("text")
   s = action.add_parser("set", help="set an owned track's status; `done` and `dropped` take --evidence")
   s.add_argument("id")
@@ -196,7 +196,7 @@ def matches(track: dict, text: str) -> bool:
   """The whole-token match of `track find`, `text` taken whole: an id or a link exactly (a link also by what follows its
   type, so `#301` names `issue:#301` and never `issue:#3010`, `301` names none), a title or evidence holding `text`'s words
   as a run of whole words, in order, without regard to case, punctuation separating words."""
-  if text == track.get("id") or any(text == l or text == l.partition(":")[2] for l in track.get("links") or []):
+  if text == track.get("id") or any(text in (item, item.partition(":")[2]) for item in track.get("links") or []):
     return True
   wanted = words(text)
   for field in (track.get("title"), track.get("evidence")):
