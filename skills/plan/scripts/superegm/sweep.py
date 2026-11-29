@@ -62,7 +62,25 @@ class Reader:
 
   def __init__(self, root: Path, repo: str | None):
     self.root, self.repo = root, repo or ""
-    self.logs, self.states = {}, {}
+    self.logs, self.states, self.files = {}, {}, None
+
+  def tracked(self) -> list:
+    """Every file tracked at `HEAD`, in path order."""
+    if self.files is None:
+      out = git(self.root, ["ls-tree", "-r", "-z", "--name-only", "HEAD"])
+      self.files = sorted(name for name in out.split("\0") if name)
+    return self.files
+
+  def last_commit(self, rel: str):
+    """`(seconds, {"date", "commit"})` of the last commit to change `rel` at `HEAD`, from its author time; None for none."""
+    found = re.fullmatch(r"([0-9a-f]{40,64}) (\d+)", git(self.root, ["log", "-n", "1", "--format=%H %at", "HEAD", "--", rel]).strip())
+    if not found:
+      return None
+    seconds = int(found.group(2))
+    return seconds, {"date": time.strftime("%Y-%m-%d", time.gmtime(seconds)), "commit": found.group(1)[:7]}
+
+  def first_line(self, rel: str) -> str:
+    return git(self.root, ["cat-file", "blob", f"HEAD:{rel}"]).split("\n", 1)[0]
 
   def blame(self, rel: str, line: int):
     """`(seconds, {"date", "commit"})` of `rel`'s line at `HEAD`, from its author time; None when git gives none."""
@@ -140,6 +158,23 @@ def todo_candidates(reader: Reader, tracks: list) -> list:
   return found
 
 
+def spec_candidates(reader: Reader, st: core.Store, tracks: list) -> list:
+  """`(seconds, candidate)` of every file tracked under `docs/specs/` at `HEAD` that has no approval entry and was last
+  changed more than 90 days ago, or whose latest approval is voided; its line 1, dated by its last commit."""
+  found = []
+  for rel in (f for f in reader.tracked() if f.startswith("docs/specs/")):
+    last = reader.last_commit(rel)
+    if last is None:
+      continue
+    entries = core.load_approvals(st, rel)
+    if not (entries[-1].get("voided_by") if entries else age(last[1]["date"]) > AGE_DAYS):
+      continue
+    texts = list(dict.fromkeys(f"handoff:{e['handoff_id']}" for e in entries if e.get("handoff_id"))) + [rel]
+    found.append((last[0], {"source": "spec", "file": rel, "line": 1, "text": reader.first_line(rel),
+                            "evidence": evidence(reader, rel, last[1], tracks=matching(tracks, texts))}))
+  return found
+
+
 def next_id(st: core.Store) -> str:
   """`<YYYYMMDD>-<n>`: today's date and one more than the highest `n` of today's sweep files."""
   day = today().replace("-", "")
@@ -155,7 +190,7 @@ def candidates(st: core.Store, args) -> int:
   root = core.git_toplevel(Path.cwd())
   reader = Reader(root, (st.config or {}).get("repo"))
   tracks = track.all_tracks(st)
-  found = todo_candidates(reader, tracks)
+  found = todo_candidates(reader, tracks) + spec_candidates(reader, st, tracks)
   found.sort(key=lambda pair: (pair[0], pair[1]["file"], pair[1]["line"]))
   kept = [{"id": f"c{n}", **c} for n, (_, c) in enumerate(found[:args.max], 1)]
   sid = next_id(st)
