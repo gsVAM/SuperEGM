@@ -239,3 +239,24 @@ def test_track_writing_forms_open_their_own_card(world):
   assert sorted(pair.ids) == ["T1", "T2"] and len(pair.cards) == 2 and all(c["closed_at"] for c in pair.cards)
   assert given["open track"].code == 0 and not open_track_card_after["closed_at"]
   assert all(given[c].code == 1 and given[c].err.startswith("superegm: runcard: ") for c in ("closed track", "open sweep"))
+
+
+def card_of(world, cid):
+  return json.loads(next((world.artifacts / "runcards").rglob(f"{cid}.json")).read_text(encoding="utf-8"))
+
+
+def test_track_card_is_the_literal_store(world):
+  """A track card's artifact is the literal `store`: a file of that name in the working directory does not change it,
+  and a track card on a spec is no card for a store-wide write (1.3 design section 4.3)."""
+  (world.repo / "store").write_text("a file named store\n", encoding="utf-8")
+  typed = run(world, "track", "add", "--kind", "fix", "--title", "typed")
+  track_card = run(world, "runcard", "open", "--skill", "track", "--artifact", "store").out.strip()
+  sweep_card = run(world, "runcard", "open", "--skill", "sweep", "--artifact", "store").out.strip()
+  spec_card = run(world, "runcard", "open", "--skill", "track", "--artifact", world.spec).out.strip()
+  given = run(world, "track", "add", "--kind", "fix", "--title", "given", "--runcard", track_card)
+  on_a_spec = run(world, "track", "add", "--kind", "fix", "--title", "on a spec", "--runcard", spec_card)
+  assert typed.code == 0, typed.err
+  assert [card_of(world, c)["artifact"] for c in (track_card, sweep_card)] == ["store", "store"]
+  assert given.code == 0, given.err
+  assert on_a_spec.code == 1 and on_a_spec.err.startswith("superegm: runcard: ") and "store" in on_a_spec.err
+  assert [t["title"] for t in tracks_of(world)["tracks"]] == ["typed", "given"]
