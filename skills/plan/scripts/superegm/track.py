@@ -37,7 +37,7 @@ DERIVED_RE = re.compile(r"^(?:h:[A-Za-z0-9._-]+|u:[A-Za-z0-9._-]+/U\d+|r:[A-Za-z
 
 
 def register(subparsers):
-  p = core.add_parser(subparsers, "track", "add, set, link, re-origin, show, list and find the owned tracks of the store", runcard=False)
+  p = core.add_parser(subparsers, "track", "add, set, link and re-origin the owned tracks; show, list and find every track of the store, owned and derived", runcard=False)
   action = p.add_subparsers(dest="action", required=True)
   a = action.add_parser("add", help="add an owned track and print its id")
   a.add_argument("--kind", required=True, help="one of " + ", ".join(k for k in KINDS if k not in DERIVED_KINDS))
