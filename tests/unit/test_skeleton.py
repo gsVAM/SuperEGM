@@ -1,4 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
+# Modified by SuperEGM (gsVAM), 2026: U120's sweeper id (1.3 design section 5.2).
 """U01: the file set, names, personas, manifests, workflow, README and notices."""
 import json
 from pathlib import Path
@@ -10,7 +11,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 IDS = ("design", "zoom-out", "comprehension", "codebase-details", "readiness", "structural",
-       "style", "change-review", "judge", "foreman", "cartographer", "triage", "repo-reviewer")
+       "style", "change-review", "judge", "foreman", "cartographer", "triage", "repo-reviewer", "sweeper")
 SKILLS = ("brainstorming", "draft", "review-spec", "plan", "review-plan", "file", "wave", "interrupt",
           "clean", "finishing-a-development-branch", "integrate", "judges", "test-driven-development",
           "systematic-debugging", "verification-before-completion", "writing-skills",
