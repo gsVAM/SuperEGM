@@ -52,18 +52,19 @@ def find_paragraph(name):
 def test_using_superegm_checks_tracks_first():
   para = find_paragraph("using-superegm")
   assert all(n in para for n in ("superegm track find", "a bug, a TODO, an issue or a plan item",
-                                 "`done` or `dropped`", "evidence", "`.superegm/config.json`"))
+                                 "`done` or `dropped`", "evidence", "`.superegm/config.json`", "superegm track show <id>"))
 
 
 def test_brainstorming_checks_tracks_first():
   para = find_paragraph("brainstorming")
   assert para.startswith("In a repository with `.superegm/config.json`")
-  assert all(n in para for n in ("superegm track find", "`done` or `dropped`", "evidence", "`.superegm/config.json`"))
+  assert all(n in para for n in ("superegm track find", "`done` or `dropped`", "evidence", "`.superegm/config.json`", "superegm track show <id>"))
 
 
 @pytest.mark.parametrize("tracks, shown", [
   (None, True), ("T1 origin u:H/U01", False), ("T1 origin u:H/U02", True), ("T1 origin h:H", True),
   ("origins {h:H2: u:H/U01}, H2 a second handoff", False), ("tracks.json holding `{`", True),
+  ("origins {h:H2: u:H/U01}, no H2 handoff", True), ("T1 origin a list []", True),
 ])
 def test_redesign_row_waits_for_a_child_track(world, tracks, shown):
   s, hid = stopped_world(world)
@@ -74,10 +75,12 @@ def test_redesign_row_waits_for_a_child_track(world, tracks, shown):
   if tracks is None:
     path.parent.rmdir()
   elif tracks.startswith("T1 origin"):
-    origin = tracks.split()[-1].replace("u:H/", f"u:{hid}/").replace("h:H", f"h:{hid}")
+    origin = [] if tracks.endswith("[]") else tracks.split()[-1].replace("u:H/", f"u:{hid}/").replace("h:H", f"h:{hid}")
     atomic_write(path, {"tracks": [{"id": "T1", "title": "t", "kind": "k", "status": "open", "origin": origin, "links": []}], "origins": {}})
   elif tracks.startswith("origins"):
-    atomic_write(path, {"tracks": [], "origins": {"h:other": target}})
+    if "a second handoff" in tracks:  # a real derived track `track origin` could re-origin
+      atomic_write(s.path("handoffs", "sample-ffffff"), {"id": "sample-ffffff", "spec": "docs/specs/x.md", "opened_at": "t", "closed_at": None})
+    atomic_write(path, {"tracks": [], "origins": {"h:sample-ffffff": target}})
   else:
     path.write_text("{", encoding="utf-8")
   code_rows = rows_of(s, hid)
