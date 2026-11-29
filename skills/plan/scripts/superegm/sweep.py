@@ -76,7 +76,7 @@ class Reader:
 
   def __init__(self, root: Path, repo: str | None):
     self.root, self.repo = root, repo or ""
-    self.logs, self.states, self.files = {}, {}, None
+    self.logs, self.states, self.files, self.known = {}, {}, None, None
 
   def tracked(self) -> list:
     """Every file tracked at `HEAD`, in path order."""
@@ -101,11 +101,30 @@ class Reader:
 
   def names(self) -> set:
     """Every file and directory tracked at `HEAD`, repository-relative."""
-    found = set()
-    for rel in self.tracked():
-      parts = rel.split("/")
-      found.update("/".join(parts[:i]) for i in range(1, len(parts) + 1))
+    if self.known is None:
+      self.known = set()
+      for rel in self.tracked():
+        parts = rel.split("/")
+        self.known.update("/".join(parts[:i]) for i in range(1, len(parts) + 1))
+    return self.known
+
+  def spans(self, text: str) -> dict:
+    """`{<path>: <names something tracked>}` for each path-shaped backticked span of `text` (`span_path`)."""
+    names = self.names()
+    top = {name for name in names if "/" not in name}
+    found = {}
+    for match in core.SPAN_RE.finditer(text):
+      path = span_path(match.group(2), top)
+      if path is not None:
+        found[path] = path in names
     return found
+
+  def refs(self, text: str, tracks: list) -> tuple:
+    """`(issues, matched, named)`: the state of each issue `text` names, the tracks its issues and units match, and
+    whether it names any issue or unit at all."""
+    issues, texts = references(text, self.repo)
+    states = {key: self.state(there, key.rsplit("#", 1)[1]) for key, there in issues.items()}
+    return states, matching(tracks, texts), bool(issues or texts)
 
   def blame(self, rel: str, line: int):
     """`(seconds, {"date", "commit"})` of `rel`'s line at `HEAD`, from its author time; None when git gives none."""
@@ -175,12 +194,11 @@ def todo_candidates(reader: Reader, tracks: list) -> list:
     blamed = reader.blame(rel, number)
     if blamed is None:
       continue
-    issues, texts = references(text, reader.repo)
-    if not issues and not texts and age(blamed[1]["date"]) <= AGE_DAYS:
+    states, matched, named = reader.refs(text, tracks)
+    if not named and age(blamed[1]["date"]) <= AGE_DAYS:
       continue
-    states = {key: reader.state(there, key.rsplit("#", 1)[1]) for key, there in issues.items()}
     found.append((blamed[0], {"source": "todo", "file": rel, "line": number, "text": text,
-                              "evidence": evidence(reader, rel, blamed[1], states, matching(tracks, texts))}))
+                              "evidence": evidence(reader, rel, blamed[1], states, matched, reader.spans(text))}))
   return found
 
 
@@ -226,32 +244,31 @@ def span_path(span: str, top: set):
   """The path a backticked span is checked as, or None when it is not path-shaped: the span cut at its first space, its
   `:<line>`, `:<a>-<b>` or `::<name>` suffix removed, holding a `/` and none of `<`, `>`, `*` and `{`, and starting with
   the name of a top-level tracked file or directory (`top`). URLs, home and absolute paths, refs, `owner/repo` names,
-  commands and bare file names are therefore none."""
+  commands and bare file names are therefore none. The path is resolved from the repository root (`./` and `../`
+  folded, a trailing `/` dropped); one that climbs out of the root is none."""
   path = SUFFIX_RE.sub("", span.split(" ", 1)[0])
   if "/" not in path or any(c in path for c in "<>*{") or path.split("/", 1)[0] not in top:
     return None
-  return path
+  path = posixpath.normpath(path)
+  return None if path == ".." or path.startswith("../") else path
 
 
-def rules_candidates(reader: Reader) -> list:
+def rules_candidates(reader: Reader, tracks: list) -> list:
   """`(seconds, candidate)` of every rules-file line holding a backticked path-shaped span that names nothing tracked at
-  `HEAD`; its evidence's `spans` says, for each path-shaped span of the line, whether it names something tracked."""
-  names, found = reader.names(), []
-  top = {name for name in names if "/" not in name}
+  `HEAD`; its evidence's `spans` says, for each path-shaped span of the line, whether it names something tracked, beside
+  the states and tracks of the issues and units it names."""
+  found = []
   for rel in rules_files(reader):
     for number, text in enumerate(reader.text(rel).split("\n"), 1):
-      spans = {}
-      for match in core.SPAN_RE.finditer(text):
-        path = span_path(match.group(2), top)
-        if path is not None:
-          spans[path] = path.rstrip("/") in names
+      spans = reader.spans(text)
       if not spans or all(spans.values()):
         continue
       blamed = reader.blame(rel, number)
       if blamed is None:
         continue
+      states, matched, _ = reader.refs(text, tracks)
       found.append((blamed[0], {"source": "rules", "file": rel, "line": number, "text": text,
-                                "evidence": evidence(reader, rel, blamed[1], spans=spans)}))
+                                "evidence": evidence(reader, rel, blamed[1], states, matched, spans)}))
   return found
 
 
@@ -270,7 +287,7 @@ def candidates(st: core.Store, args) -> int:
   root = core.git_toplevel(Path.cwd())
   reader = Reader(root, (st.config or {}).get("repo"))
   tracks = track.all_tracks(st)
-  found = todo_candidates(reader, tracks) + spec_candidates(reader, st, tracks) + rules_candidates(reader)
+  found = todo_candidates(reader, tracks) + spec_candidates(reader, st, tracks) + rules_candidates(reader, tracks)
   found.sort(key=lambda pair: (pair[0], pair[1]["file"], pair[1]["line"]))
   kept = [{"id": f"c{n}", **c} for n, (_, c) in enumerate(found[:args.max], 1)]
   sid = next_id(st)
