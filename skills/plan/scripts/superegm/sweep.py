@@ -17,6 +17,7 @@ batch, naming every bad line, and nothing is stored (spec section 5.3)."""
 
 import calendar
 import json
+import posixpath
 import re
 import subprocess
 import time
@@ -208,11 +209,12 @@ def rules_files(reader: Reader) -> list:
   case; every `.claude/**/*.md`; and the files of the `instructions` committed at `HEAD` (a `dir` entry's `*.md`)."""
   from superegm import instructions  # at call time, as the helper's modules import their peers' readers
   wanted = set()
-  for item in instructions.head_list(reader.root):
+  for item in instructions.head_list(reader.root):  # a path spelled `./x` or `x/` names the tracked `x`
     if "file" in item:
-      wanted.add(item["file"])
+      wanted.add(posixpath.normpath(item["file"]))
     else:
-      wanted.update(f for f in reader.tracked() if f.startswith(item["dir"].rstrip("/") + "/") and f.endswith(".md"))
+      folder = posixpath.normpath(item["dir"])
+      wanted.update(f for f in reader.tracked() if f.startswith(folder + "/") and f.endswith(".md"))
   return [f for f in reader.tracked()
           if f.rsplit("/", 1)[-1].lower() in RULES_NAMES or (f.startswith(".claude/") and f.endswith(".md")) or f in wanted]
 
