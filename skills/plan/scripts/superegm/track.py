@@ -278,7 +278,9 @@ def run(args):
     own = None if args.runcard else core.open_runcard(st, "track", "store")  # typed without --runcard: a card of its own, once the lock is held
     try:
       args.runcard = args.runcard or own
-      core.require_runcard(args, SKILLS)
+      card = core.require_runcard(args, SKILLS)
+      if card["artifact"] != "store":  # a track card's artifact is the literal `store`: a card on a spec is no card for the store's tracks
+        raise core.HandoffError(f"runcard: {args.runcard} is for {card['artifact']}, not store")
       return action(st, args)
     finally:
       if own:
