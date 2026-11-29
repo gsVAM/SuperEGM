@@ -219,3 +219,46 @@ def test_candidates_file_and_order(world):
   assert cands[0]["evidence"]["blame"]["commit"] == oldest_blame_sha7 and len(cands[0]["evidence"]["log"]) == 5
   assert second.out.splitlines()[0] == "20261125-2" and len(cands2) == 5
   assert bare.code == 1 and bare.err.startswith("superegm: runcard: ") and track_card.err.startswith("superegm: runcard: ")
+
+
+def record(world, card, text, isolation="clean", sid="20261125-1"):
+  """`superegm sweep record` of a batch whose answers file holds `text`."""
+  answers = world.repo.parent / "answers.txt"
+  answers.write_text(text, encoding="utf-8")
+  return run(world, "sweep", "record", "--sweep", sid, "--answers", answers, "--isolation", isolation, "--runcard", card)
+
+
+@pytest.mark.parametrize("answers, bad", [
+    ("c1 | stale | src/gone.py is not tracked\nc2 | still true | src/a.py exists", ()),
+    ("c1 | unsure | the issue is open but the line is old\n\n", ()),
+    ("c1 | stale | the row `| a | b |` names src/gone.py", ()),
+    ("c1 | stale | x\nc9 | stale | y", ("c9 | stale | y",)),
+    ("c1 | gone | x", ("c1 | gone | x",)),
+    ("c1 | stale", ("c1 | stale",)),
+    ("c1 | stale | ", ("c1 | stale |",)),
+    ("c1 | stale | x\nc1 | unsure | y", ("c1 | unsure | y",)),
+    ("c1 | stale | x\nsaw: none", ("saw: none",)),
+    ("c9 | stale | y\nc1 | stale | x\nc2 | gone | z", ("c9 | stale | y", "c2 | gone | z")),
+])
+def test_record_batches(world, answers, bad):
+  # sweep 20261125-1 holds c1-c4; result: `sweep record --sweep 20261125-1 --answers <file holding answers> --isolation clean`; data, report: the .json and .md after; again: `c1 | still true | z` recorded next; exposed: `c3 | unsure | x` with exposed:hooks; dirty: `c4 | unsure | x` with the isolation `dirty`
+  card = sweep_world(world)
+  folder = world.artifacts / "sweep"
+  folder.mkdir(parents=True, exist_ok=True)
+  blank = {"blame": {"date": "2026-01-01", "commit": "abcdef1"}, "log": [], "issues": {}, "tracks": [], "spans": {}}
+  held = [{"id": f"c{n}", "source": "todo", "file": f"src/f{n}.py", "line": n, "text": f"# TODO {n}", "evidence": blank} for n in range(1, 5)]
+  (folder / "20261125-1.json").write_text(json.dumps({"candidates": held, "answers": {}, "batches": []}), encoding="utf-8")
+  result = record(world, card, answers)
+  data = json.loads((folder / "20261125-1.json").read_text(encoding="utf-8"))
+  report = (folder / "20261125-1.md").read_text(encoding="utf-8") if (folder / "20261125-1.md").is_file() else ""
+  again = record(world, card, "c1 | still true | z")
+  exposed = record(world, card, "c3 | unsure | x", isolation="exposed:hooks")
+  dirty = record(world, card, "c4 | unsure | x", isolation="dirty")
+  data_after = json.loads((folder / "20261125-1.json").read_text(encoding="utf-8"))
+  assert result.code == (1 if bad else 0) and all(b in result.err for b in bad)
+  assert not bad or data.get("answers", {}) == {}
+  assert bad or (data["answers"]["c1"]["evidence"] == answers.split("\n")[0].split(" | ", 2)[2] and data["batches"] == [{"isolation": "clean"}] and data["answers"]["c1"]["batch"] == 0)
+  assert bad or all(s in report for s in ("c1", "c4", "unanswered"))
+  assert bad or again.code == 1
+  assert exposed.code == 0 and data_after["batches"][-1] == {"isolation": "exposed:hooks"} and dirty.code == 1
+  assert data_after["answers"]["c3"]["batch"] == len(data_after["batches"]) - 1
