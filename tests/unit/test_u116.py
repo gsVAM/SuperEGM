@@ -176,3 +176,22 @@ def test_rules_files(world, path, rules):
   result = run(world, "sweep", "candidates", "--runcard", card)
   candidates = sweep_data(world, result)["candidates"]
   assert [c["file"] for c in candidates if c["source"] == "rules"] == ([path] if rules else [])
+
+
+@pytest.mark.parametrize("span, candidate", [
+    ("src/gone.py", True), ("src/a.py", False), ("src/a.py:12", False), ("src/gone.py:3-9", True),
+    ("tests/test_a.py::test_x", False), ("tests/test_gone.py::test_x", True),
+    ("src/gone.py --flag", True), ("python3 src/gone.py", False), ("docs/gone/", True), ("docs/specs", False),
+    ("src/<name>.py", False), ("src/*.py", False), ("src/{a,b}.py", False), ("src/a>b", False),
+    ("README.md", False), ("gsVAM/superegm", False), ("~/src/gone.py", False), ("/src/gone.py", False),
+    ("https://github.com/o/r/blob/main/src/gone.py", False), ("refs/heads/main", False), ("origin/main", False),
+])
+def test_rules_span(world, span, candidate):
+  # tracked: README.md, src/a.py, tests/test_a.py, docs/specs/x.md; CLAUDE.md holds "See `<span>`."; found: the `rules` candidates
+  card = sweep_world(world)
+  commit(world, {"README.md": "# R\n", "src/a.py": "a = 1\n", "tests/test_a.py": "def test_x():\n  pass\n",
+                 "docs/specs/x.md": "# X\n", "CLAUDE.md": f"# Rules\n\nSee `{span}`.\n"}, 3)
+  result = run(world, "sweep", "candidates", "--runcard", card)
+  found = [c for c in sweep_data(world, result)["candidates"] if c["source"] == "rules"]
+  assert bool(found) is candidate
+  assert not candidate or False in found[0]["evidence"]["spans"].values()  # the span names nothing tracked
