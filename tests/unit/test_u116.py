@@ -195,3 +195,27 @@ def test_rules_span(world, span, candidate):
   found = [c for c in sweep_data(world, result)["candidates"] if c["source"] == "rules"]
   assert bool(found) is candidate
   assert not candidate or False in found[0]["evidence"]["spans"].values()  # the span names nothing tracked
+
+
+def test_candidates_file_and_order(world):
+  # 61 unreferenced TODOs blamed 100 to 160 days ago, today 2026-11-25; first, second: `superegm sweep candidates` with a sweep card, then with --max 5; cands, cands2: their files' candidates; bare: no --runcard; track_card: a track card on store
+  card = sweep_world(world)
+  lines, shas = [], []
+  for k in range(61):  # line k + 1 is blamed on commit k, 160 - k days ago
+    lines.append(f"# TODO item {k}")
+    shas.append(commit(world, {"src/todos.py": "\n".join(lines) + "\n"}, 160 - k, f"item {k}"))
+  oldest_blame_sha7, newest_todo_text = shas[0][:7], lines[-1]
+  first = run(world, "sweep", "candidates", "--runcard", card)
+  cands = sweep_data(world, first)["candidates"]
+  second = run(world, "sweep", "candidates", "--max", 5, "--runcard", card)
+  cands2 = sweep_data(world, second)["candidates"]
+  bare = run(world, "sweep", "candidates")
+  track_card = run(world, "sweep", "candidates", "--runcard", world.open_card("track", "store"))
+  tail = "\n".join(first.out.splitlines()[1:])  # the count, the cut and the total; line 1's sweep id holds "61"
+  assert first.out.splitlines()[0] == "20261125-1" and "60" in tail and "61" in tail
+  assert [c["id"] for c in cands] == [f"c{n}" for n in range(1, 61)] and newest_todo_text not in [c["text"] for c in cands]
+  assert [c["evidence"]["blame"]["date"] for c in cands] == sorted(c["evidence"]["blame"]["date"] for c in cands)
+  assert all(set(c) == {"id", "source", "file", "line", "text", "evidence"} for c in cands)
+  assert cands[0]["evidence"]["blame"]["commit"] == oldest_blame_sha7 and len(cands[0]["evidence"]["log"]) == 5
+  assert second.out.splitlines()[0] == "20261125-2" and len(cands2) == 5
+  assert bare.code == 1 and bare.err.startswith("superegm: runcard: ") and track_card.err.startswith("superegm: runcard: ")
