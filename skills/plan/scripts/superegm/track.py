@@ -7,7 +7,10 @@
 exclusive lock on `tracks/tracks.lock` for its whole run and runs under `--runcard <an open card of the track skill on the
 artifact store>`; typed without it, it opens a `track` card of its own once it holds the lock and closes it before releasing
 (opening it marks any other open `track` card on `store` interrupted). `show`, `list` and `find` write nothing and open no
-card. The derived tracks, the ones read from handoffs, units and respecs, are not here."""
+card. The derived tracks `h:<handoff>`, `u:<handoff>/<U>` and `r:<handoff>/R<n>` (U114, spec sections 4.1 and 4.2) are
+read from handoffs, filed units and respecs by `all_tracks` on every run and never written: `list`, `show` and `find`
+show them beside the owned ones, `set` refuses them, the cycle check counts their edges, and `origin` and `add --origin`
+refuse a derived id that names nothing in the store."""
 
 import contextlib
 import fcntl
@@ -243,7 +246,7 @@ def handoff_track(row: dict, state: dict, entries: list, origins: dict) -> tuple
   work it ended without (`handoff closed <date> without it`, `handoff superseded by <id>`) when the track is done or
   dropped, else None."""
   hid = row["id"]
-  own =[e for e in entries if e.get("handoff_id") == hid]
+  own = [e for e in entries if e.get("handoff_id") == hid]
   closed = row.get("closed_at") or state.get("closed_at")
   units, later = filed(state), superseder(entries, hid)
   status, evidence = "in progress", None
@@ -265,12 +268,19 @@ def handoff_track(row: dict, state: dict, entries: list, origins: dict) -> tuple
           "links": links, "evidence": evidence}, ended
 
 
+FIELDS = ("id", "title", "kind", "status", "origin", "links", "evidence")  # what `all_tracks` gives of every track
+
+
 def all_tracks(store: core.Store) -> list:
-  """Every derived track of the store, read on each call and never written (spec sections 4.1 and 4.2): one per
-  handoff, `h:<handoff id>`, one per filed unit, `u:<handoff id>/<U>`, and one per respec, `r:<handoff id>/R<n>`; a
+  """Every derived and owned track of the store, each `{"id", "title", "kind", "status", "origin", "links", "evidence"}`
+  (spec sections 4.1 and 4.2). The derived ones are read on each call and never written: one per handoff,
+  `h:<handoff id>`, one per filed unit, `u:<handoff id>/<U>`, and one per respec, `r:<handoff id>/R<n>`, in store order;
+  the owned `T<n>` follow, in number order. A store with no `tracks/tracks.json` yields its derived tracks alone; a
   `HandoffError` when `load` raises one."""
-  origins = load(store)["origins"]
-  return [t for row in core.handoffs(store.root) if row.get("id") for t in handoff_tracks(store, row, origins)]
+  data = load(store)
+  derived = [t for row in core.handoffs(store.root) if row.get("id") for t in handoff_tracks(store, row, data["origins"])]
+  return derived + [{key: t.get(key) for key in FIELDS} | {"links": t.get("links") or []}
+                    for t in sorted(data["tracks"], key=order)]
 
 
 def save(store: core.Store, data: dict) -> None:
@@ -292,13 +302,16 @@ def check_link(link: str) -> str:
   return link
 
 
-def check_id(data: dict, tid: str) -> str:
-  """`tid` as a track id: an owned `T<n>` that exists, or a derived id of the forms `h:<handoff>`, `u:<handoff>/<U>`
-  and `r:<handoff>/R<n>`."""
+def check_id(tracks: dict, tid: str) -> str:
+  """`tid` as a track id of `tracks` (`all_tracks` by id): an owned `T<n>` that exists, or a derived id of the forms
+  `h:<handoff>`, `u:<handoff>/<U>` and `r:<handoff>/R<n>` that names a handoff, filed unit or respec of the store."""
   if OWNED_RE.match(tid):
-    owned(data, tid)
+    if tid not in tracks:
+      raise core.HandoffError(f"track: {tid} is not an owned track")
   elif not DERIVED_RE.match(tid):
     raise core.HandoffError(f"track: {tid!r} is not a track id: T<n>, h:<handoff>, u:<handoff>/<U> or r:<handoff>/R<n>")
+  elif tid not in tracks:
+    raise core.HandoffError(f"track: {tid} names no handoff, filed unit or respec of the store")
   return tid
 
 
@@ -312,9 +325,13 @@ def origin_of(data: dict, tid: str):
   return "h:" + tid[2:].split("/", 1)[0] if tid.startswith(("u:", "r:")) else None
 
 
+def tracks_by_id(st: core.Store) -> dict:
+  return {t["id"]: t for t in all_tracks(st)}
+
+
 def set_origin(st: core.Store, args) -> int:
-  data = load(st)
-  child, parent = check_id(data, args.id), check_id(data, args.origin_id)
+  data, tracks = load(st), tracks_by_id(st)
+  child, parent = check_id(tracks, args.id), check_id(tracks, args.origin_id)
   seen, here = set(), parent
   while here and here not in seen:  # the origin's own chain up: meeting `child` closes a loop
     if here == child:
@@ -337,7 +354,7 @@ def add(st: core.Store, args) -> int:
                             + ", ".join(k for k in KINDS if k not in DERIVED_KINDS))
   links = list(dict.fromkeys(check_link(link) for link in args.link))
   data = load(st)
-  origin = check_id(data, args.origin) if args.origin else None
+  origin = check_id(tracks_by_id(st), args.origin) if args.origin else None
   number = 1 + max((int(m.group(1)) for t in data["tracks"] if (m := OWNED_RE.match(str(t.get("id"))))), default=0)
   now = core.now_iso()
   data["tracks"].append({"id": f"T{number}", "title": args.title, "kind": args.kind, "status": "not started",
@@ -362,6 +379,8 @@ def link(st: core.Store, args) -> int:
 
 
 def set_status(st: core.Store, args) -> int:
+  if DERIVED_RE.match(args.id):  # spec section 4.2: a derived track's status is read from the store, never set
+    raise core.HandoffError(f"track: {args.id} is derived from the store: its status cannot be set by hand")
   if args.status not in STATUSES:
     raise core.HandoffError(f"track: {args.status!r} is not a status: " + ", ".join(STATUSES))
   given = (args.evidence or "").strip()
@@ -409,7 +428,7 @@ def order(track: dict) -> int:
 
 
 def listing(st: core.Store, args) -> int:
-  for track in sorted(load(st)["tracks"], key=order):
+  for track in all_tracks(st):
     if (args.status in (None, track.get("status")) and args.kind in (None, track.get("kind"))
         and not (args.open and track.get("status") in CLOSED)):
       print(line(track))
@@ -417,15 +436,16 @@ def listing(st: core.Store, args) -> int:
 
 
 def show(st: core.Store, args) -> int:
-  data = load(st)
-  tid = check_id(data, args.id)
-  track = next((t for t in data["tracks"] if t.get("id") == tid), None)
-  print(line(track) if track else f"{tid}\t(derived)")
-  if track:
-    print(f"links: {', '.join(track.get('links') or []) or 'none'}")
-    print(f"evidence: {track.get('evidence') or 'none'}")
+  data, tracks = load(st), tracks_by_id(st)
+  tid = check_id(tracks, args.id)
+  track = tracks[tid]
+  print(line(track))
+  print(f"links: {', '.join(track.get('links') or []) or 'none'}")
+  print(f"evidence: {track.get('evidence') or 'none'}")
+  record = next((t for t in data["tracks"] if t.get("id") == tid), None)
+  if record:  # an owned track's history; a derived track keeps none
     print("history:")
-    for entry in track.get("history") or []:
+    for entry in record.get("history") or []:
       print(f"  {entry.get('at')}\t{entry.get('status')}\t{entry.get('by')}")
   chain, seen, up = [], {tid}, origin_of(data, tid)
   while up and up not in seen:
@@ -434,15 +454,13 @@ def show(st: core.Store, args) -> int:
     up = origin_of(data, up)
   print("origin chain: " + (" <- ".join(chain) or "none"))
   print("children:")
-  for kid in sorted(t["id"] for t in data["tracks"] if t.get("origin") == tid):
-    print("  " + line(next(t for t in data["tracks"] if t["id"] == kid)))
-  for kid in sorted(k for k, v in data["origins"].items() if v == tid):
-    print(f"  {kid}\t(derived)")
+  for kid in (t for t in tracks.values() if t.get("origin") == tid):
+    print("  " + line(kid))
   return 0
 
 
 def find(st: core.Store, args) -> int:
-  for track in load(st)["tracks"]:
+  for track in all_tracks(st):
     if matches(track, args.text):
       print(line(track))
   return 0
