@@ -192,23 +192,58 @@ def unit_track(hs: core.Store, state: dict, uid: str, ended, origins: dict) -> d
           "origin": origins.get(tid, f"h:{hs.handoff_id}"), "links": links, "evidence": evidence}
 
 
+RESPEC_FILE = re.compile(r"^(R\d+)\.open\.json$")
+
+
+def respec_track(hs: core.Store, rid: str, entries: list, ended, origins: dict) -> dict:
+  """The track `r:<handoff>/R<n>` of one respec, its status the first rule of spec section 4.2 that matches: an approval
+  entry of its handoff names it, done; left out by `respec.open` (its unit stopped, or a later approval superseded its
+  handoff) or its handoff's track done or dropped, dropped; otherwise in progress."""
+  hid = hs.handoff_id
+  approved = next((e for e in reversed(entries) if e.get("handoff_id") == hid and e.get("respec") == rid), None)
+  unit = read_json(hs.path("file", "respec", f"{rid}.open.json")).get("unit")
+  later = superseder(entries, hid)
+  status, evidence = "in progress", None
+  if approved:
+    status, evidence = "done", f"commit:{str(approved.get('commit') or '')[:7]} approved {approved.get('review')}"
+  elif unit and isinstance(read_json(hs.path("foreman", unit)).get("stopped"), dict):
+    status, evidence = "dropped", f"withdrawn: {unit} stopped"
+  elif later:
+    status, evidence = "dropped", f"withdrawn: handoff superseded by {later}"
+  elif ended:
+    status, evidence = "dropped", ended
+  tid = f"r:{hid}/{rid}"
+  return {"id": tid, "title": f"{hid}: respec {rid}", "kind": "respec", "status": status,
+          "origin": origins.get(tid, f"h:{hid}"), "links": [], "evidence": evidence}
+
+
+def respecs(hs: core.Store, entries: list) -> list:
+  """The respecs of a handoff, in number order: each `respec/R<n>.open.json`, and each its approval entries name."""
+  folder = hs.path("file", "respec")
+  found = {m.group(1) for p in (folder.iterdir() if folder.is_dir() else ()) if (m := RESPEC_FILE.match(p.name))}
+  found |= {e["respec"] for e in entries if e.get("handoff_id") == hs.handoff_id and re.fullmatch(r"R\d+", str(e.get("respec")))}
+  return sorted(found, key=lambda r: int(r[1:]))
+
+
 def handoff_tracks(store: core.Store, row: dict, origins: dict) -> list:
-  """The tracks of one handoff row: `h:<handoff>`, then each filed unit's `u:<handoff>/<U>`."""
+  """The tracks of one handoff row: `h:<handoff>`, then each filed unit's `u:<handoff>/<U>`, then each respec's
+  `r:<handoff>/R<n>`."""
   hs = core.handoff_store(store, row["id"])
   state = read_json(hs.path("state"))
-  h, ended = handoff_track(store, row, state, origins)
-  return [h] + [unit_track(hs, state, uid, ended, origins) for uid in filed(state)]
+  entries = approval_history(store, row["id"])
+  h, ended = handoff_track(row, state, entries, origins)
+  return ([h] + [unit_track(hs, state, uid, ended, origins) for uid in filed(state)]
+          + [respec_track(hs, rid, entries, ended, origins) for rid in respecs(hs, entries)])
 
 
-def handoff_track(store: core.Store, row: dict, state: dict, origins: dict) -> tuple:
+def handoff_track(row: dict, state: dict, entries: list, origins: dict) -> tuple:
   """`(track, ended)`: the track `h:<handoff>` of one handoff row, its status the first rule of spec section 4.2 that
   matches: its own latest approval voided and `closed_at` set, dropped; `closed_at` set, done; a later approval of its
   spec opened another handoff and it has no filed unit, dropped; otherwise in progress. `ended` is the evidence of the
   work it ended without (`handoff closed <date> without it`, `handoff superseded by <id>`) when the track is done or
   dropped, else None."""
   hid = row["id"]
-  entries = approval_history(store, hid)
-  own = [e for e in entries if e.get("handoff_id") == hid]
+  own =[e for e in entries if e.get("handoff_id") == hid]
   closed = row.get("closed_at") or state.get("closed_at")
   units, later = filed(state), superseder(entries, hid)
   status, evidence = "in progress", None
@@ -232,7 +267,8 @@ def handoff_track(store: core.Store, row: dict, state: dict, origins: dict) -> t
 
 def all_tracks(store: core.Store) -> list:
   """Every derived track of the store, read on each call and never written (spec sections 4.1 and 4.2): one per
-  handoff, `h:<handoff id>`, and one per filed unit, `u:<handoff id>/<U>`; a `HandoffError` when `load` raises one."""
+  handoff, `h:<handoff id>`, one per filed unit, `u:<handoff id>/<U>`, and one per respec, `r:<handoff id>/R<n>`; a
+  `HandoffError` when `load` raises one."""
   origins = load(store)["origins"]
   return [t for row in core.handoffs(store.root) if row.get("id") for t in handoff_tracks(store, row, origins)]
 
