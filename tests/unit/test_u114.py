@@ -73,6 +73,17 @@ class Facts:
     self.files[f"H/launches/{uid}.json"] = {"launches": [{"round": 1, "status": "running", "started_at": "2026-11-21T00:00:00Z"}]}
     return self
 
+  def respec(self, rid, unit=None):
+    """`respec/R<n>.open.json` as `respec open` (or a deviation's `respec` ruling, naming its unit) writes it."""
+    self.files[f"H/respec/{rid}.open.json"] = {"id": rid, "unit": unit, "review": "plan-U1-c1", "finding": "f1", "at": "2026-11-21T00:00:00Z"}
+    return self
+
+  def respec_approved(self, rid, commit, review):
+    self.files["approvals/x-design.json"]["entries"].append(
+        entry("H", kind="respec", respec=rid, commit=commit, review=review, approved_at="2026-11-22T00:00:00Z"))
+    self.files[f"H/respec/{rid}.json"] = {"touched": [], "untouched": [], "follow_ups": [], "line_map": [], "merged_review": []}
+    return self
+
   def untracked(self):
     del self.files["H/state.json"]["tracking"]
     return self
@@ -172,3 +183,26 @@ def test_unit_track_status(tmp_path, facts, status, evidence):
   assert (u["id"], u["kind"], u["status"], u["evidence"], u["origin"]) == ("u:H/U1", "unit", status, evidence, "h:H")
   assert u["title"] == "U1: The first unit" and u["links"][:2] == ["unit:U1", "issue:#41"]
   assert ("pr:#301" in u["links"]) is ("#301" in facts) and unit_ids == ["u:H/U1"]
+
+
+RESPEC_FACTS = {
+    "approval entry for R1, commit 3233ebb6f1, review rv-1": lambda f: f.respec("R1").respec_approved("R1", "3233ebb6f1", "rv-1"),
+    "R1 open, its unit U3 stopped": lambda f: f.file("U3", 43).respec("R1", unit="U3").stopped("U3", {"by": "gsVAM", "reason": "stop"}),
+    "R1 open, a later approval opened H2": lambda f: f.respec("R1").superseded(),
+    "R1 open, handoff H closed 2026-11-20": lambda f: f.respec("R1").closed("2026-11-20T10:00:00Z"),
+    "R1 open": lambda f: f.respec("R1"),
+}
+
+
+@pytest.mark.parametrize("facts, status, evidence", [
+    ("approval entry for R1, commit 3233ebb6f1, review rv-1", "done", "commit:3233ebb approved rv-1"),
+    ("R1 open, its unit U3 stopped", "dropped", "withdrawn: U3 stopped"),
+    ("R1 open, a later approval opened H2", "dropped", "withdrawn: handoff superseded by H2"),
+    ("R1 open, handoff H closed 2026-11-20", "dropped", "handoff closed 2026-11-20 without it"),
+    ("R1 open", "in progress", None),
+])
+def test_respec_track_status(tmp_path, facts, status, evidence):
+  # r: the r:H/R1 entry of track.all_tracks(store holding `facts`)
+  r = tracks_by_id(RESPEC_FACTS[facts](Facts(tmp_path)).write())["r:H/R1"]
+  assert (r["id"], r["kind"], r["status"], r["evidence"], r["origin"]) == ("r:H/R1", "respec", status, evidence, "h:H")
+  assert r["title"] == "H: respec R1"
