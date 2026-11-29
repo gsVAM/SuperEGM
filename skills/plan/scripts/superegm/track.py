@@ -1,5 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U113's owned tracks and the `track` subcommand (1.3 design sections 4.1 and 4.3).
+# Modified by SuperEGM (gsVAM), 2026: U114's derived tracks, `all_tracks` (1.3 design sections 4.1 and 4.2).
 
 """superegm track add|set|link|origin|show|list|find: the owned tracks `T<n>` of the store, kept in
 `<artifacts_dir>/tracks/tracks.json` (spec sections 4.1 and 4.3). A writing form (add, set, link, origin) holds an
@@ -83,6 +84,93 @@ def load(store: core.Store) -> dict:
   if not isinstance(origins, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in origins.items()):
     raise core.HandoffError(f"track: {path}: `origins` must map a track id to a track id")
   return {"tracks": data["tracks"], "origins": origins}
+
+
+def read_json(path: Path) -> dict:
+  """The JSON object a store file holds, {} when there is none; a file that is not JSON is a `HandoffError`."""
+  if not path.is_file():
+    return {}
+  try:
+    data = json.loads(core.read_text(path))
+  except ValueError as error:
+    raise core.HandoffError(f"track: {path} is not JSON: {error}") from None
+  return data if isinstance(data, dict) else {}
+
+
+def day(stamp) -> str:
+  """An ISO stamp's `YYYY-MM-DD`."""
+  return str(stamp)[:10]
+
+
+def unit_key(uid: str):
+  return (int(m.group(1)) if (m := re.match(r"^U(\d+)$", uid)) else 0, uid)
+
+
+def approval_history(store: core.Store, hid: str) -> list:
+  """The approval entries of the spec handoff `hid` was approved under, in history order, voided ones included; [] when
+  no `approvals/*.json` names it."""
+  for path in sorted((store.root / "approvals").glob("*.json")):
+    entries = core.load_approvals(store, path)
+    if any(e.get("handoff_id") == hid for e in entries):
+      return entries
+  return []
+
+
+def superseder(entries: list, hid: str):
+  """The handoff a later approval of the spec opened, after `hid`'s own last entry; None when none did."""
+  last = max((i for i, e in enumerate(entries) if e.get("handoff_id") == hid), default=None)
+  if last is None:
+    return None
+  return next((e["handoff_id"] for e in entries[last + 1:] if e.get("handoff_id") not in (None, hid)), None)
+
+
+def filed(state: dict) -> list:
+  """The handoff's filed units, those `state.json` records an issue number for, in unit order."""
+  return sorted((u for u, r in (state.get("units") or {}).items() if isinstance(r, dict) and r.get("number")), key=unit_key)
+
+
+def landed(state: dict, uid: str):
+  """`("merged", <pr record>)` for a unit whose saved pull request records `merged_at`, `("landed", <its units record>)`
+  for one `report.unit_view` reads `landed`, else None."""
+  from superegm.report import unit_view  # at call time, as the helper's modules import their peers' readers
+  record = (state.get("units") or {}).get(uid) or {}
+  pr = record.get("pr") or {}
+  if pr.get("merged_at"):
+    return "merged", pr
+  return ("landed", record) if unit_view(state, uid)["landed"] else None
+
+
+def handoff_track(store: core.Store, row: dict, origins: dict) -> dict:
+  """The track `h:<handoff>` of one handoff row, its status the first rule of spec section 4.2 that matches: its own latest
+  approval voided and `closed_at` set, dropped; `closed_at` set, done; a later approval of its spec opened another
+  handoff and it has no filed unit, dropped; otherwise in progress."""
+  hid = row["id"]
+  state = read_json(core.handoff_store(store, hid).path("state"))
+  entries = approval_history(store, hid)
+  own = [e for e in entries if e.get("handoff_id") == hid]
+  closed = row.get("closed_at") or state.get("closed_at")
+  units, later = filed(state), superseder(entries, hid)
+  status, evidence = "in progress", None
+  if own and own[-1].get("voided_by") and closed:
+    status, evidence = "dropped", f"approval voided by {own[-1]['voided_by']}; closed {day(closed)}"
+  elif closed:
+    k = sum(1 for u in units if landed(state, u))
+    status, evidence = "done", f"closed {day(closed)}; {k} units landed, {len(units) - k} not"
+  elif later and not units:
+    status, evidence = "dropped", f"superseded by {later}"
+  spec = row.get("spec")
+  number = (state.get("tracking") or {}).get("number")
+  links = [f"handoff:{hid}"] + ([f"spec:{spec}"] if spec else []) + ([f"issue:#{number}"] if number else [])
+  tid = f"h:{hid}"
+  return {"id": tid, "title": spec or hid, "kind": "handoff", "status": status, "origin": origins.get(tid),
+          "links": links, "evidence": evidence}
+
+
+def all_tracks(store: core.Store) -> list:
+  """Every derived track of the store, read on each call and never written (spec sections 4.1 and 4.2): one per
+  handoff, `h:<handoff id>`; a `HandoffError` when `load` raises one."""
+  origins = load(store)["origins"]
+  return [handoff_track(store, row, origins) for row in core.handoffs(store.root) if row.get("id")]
 
 
 def save(store: core.Store, data: dict) -> None:
