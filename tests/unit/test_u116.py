@@ -315,3 +315,18 @@ def test_record_batches(world, answers, bad):
   assert bad or again.code == 1
   assert exposed.code == 0 and data_after["batches"][-1] == {"isolation": "exposed:hooks"} and dirty.code == 1
   assert data_after["answers"]["c3"]["batch"] == len(data_after["batches"]) - 1
+
+
+def test_record_blank_batch(world):
+  # a batch whose answers file holds only blank lines has no bad line: its isolation is recorded with no answer, and every candidate stays unanswered
+  card = sweep_world(world)
+  folder = world.artifacts / "sweep"
+  folder.mkdir(parents=True, exist_ok=True)
+  blank = {"blame": {"date": "2026-01-01", "commit": "abcdef1"}, "log": [], "issues": {}, "tracks": [], "spans": {}}
+  held = [{"id": "c1", "source": "todo", "file": "src/f1.py", "line": 1, "text": "# TODO 1", "evidence": blank}]
+  (folder / "20261125-1.json").write_text(json.dumps({"candidates": held, "answers": {}, "batches": []}), encoding="utf-8")
+  result = record(world, card, "\n\n", isolation="exposed:hooks")
+  data = json.loads((folder / "20261125-1.json").read_text(encoding="utf-8"))
+  assert result.code == 0, result.err
+  assert data["answers"] == {} and data["batches"] == [{"isolation": "exposed:hooks"}]
+  assert "unanswered" in (folder / "20261125-1.md").read_text(encoding="utf-8")
