@@ -9,7 +9,11 @@ the sweep skill on the artifact store>`. Its files are the store-level `sweep/<s
 uncommitted edit shifts no line and blames nothing as not committed. Its one GitHub call is one `gh issue view` per
 issue a TODO names, read from the URL's own repository when it names another (keyed `<owner>/<repo>#<n>`, matching no
 track); an issue `gh` cannot read is kept, its state `unreadable`. The helper judges nothing: it gathers the evidence
-the checker cannot."""
+the checker cannot.
+
+`record` stores one batch's checked answers (`<candidate id> | stale|still true|unsure | <evidence>`, one per line) and
+its isolation in the sweep file and rewrites `<sweep id>.md` from every answer so far; any bad line refuses the whole
+batch, naming every bad line, and nothing is stored (spec section 5.3)."""
 
 import calendar
 import json
@@ -39,6 +43,11 @@ def register(subparsers):
   c = action.add_parser("candidates", help="write sweep/<sweep id>.json with the TODO, spec and rules-file candidates; print the id")
   c.add_argument("--max", type=int, default=MAX, help=f"keep the oldest <n> candidates (default {MAX})")
   c.add_argument("--runcard", help="the open sweep card on the artifact store this write runs under")
+  r = action.add_parser("record", help="store one batch's checked answers and its isolation; rewrite sweep/<sweep id>.md")
+  r.add_argument("--sweep", required=True, help="the sweep id, <YYYYMMDD>-<n>")
+  r.add_argument("--answers", required=True, help="a file of lines `<candidate id> | stale|still true|unsure | <evidence>`")
+  r.add_argument("--isolation", required=True, help="the batch's isolation: clean or exposed:<what>")
+  r.add_argument("--runcard", help="the open sweep card on the artifact store this write runs under")
   p.set_defaults(run=run, writes=WRITES)
 
 
@@ -265,9 +274,102 @@ def candidates(st: core.Store, args) -> int:
   return 0
 
 
+VERDICTS = ("stale", "still true", "unsure")
+ISOLATION_RE = re.compile(r"^(?:clean|exposed:\S.*)$")
+
+
+def load_sweep(st: core.Store, sid: str) -> dict:
+  if not SWEEP_ID_RE.match(sid):
+    raise core.HandoffError(f"sweep: {sid!r} is not a sweep id: <YYYYMMDD>-<n>")
+  path = st.path("sweep", sid)
+  if not path.is_file():
+    raise core.HandoffError(f"sweep: no sweep {sid} in this store")
+  try:
+    data = json.loads(core.read_text(path))
+  except ValueError as error:
+    raise core.HandoffError(f"sweep: {path} is not JSON: {error}") from None
+  if not isinstance(data, dict) or not isinstance(data.get("candidates"), list):
+    raise core.HandoffError(f"sweep: {path} is not a JSON object holding a `candidates` list")
+  return data
+
+
+def parse_batch(text: str, data: dict, sid: str) -> tuple:
+  """`(answers, bad)`: each good line's `(candidate id, verdict, evidence)` in order, and each bad line with its reason.
+  Blank lines are skipped; every other line is split on its first two ` | `, its verdict one of `VERDICTS`, its evidence
+  not empty and its candidate one of the sweep's with no answer yet, recorded or earlier in the batch."""
+  known = {c.get("id") for c in data["candidates"]}
+  taken = set(data.get("answers") or {})
+  answers, bad = [], []
+  for number, raw in enumerate(text.splitlines(), 1):
+    if not raw.strip():
+      continue
+    parts = raw.split(" | ", 2)
+    reason = None
+    if len(parts) < 3:
+      reason = "not `<candidate id> | stale|still true|unsure | <evidence>`"
+    elif parts[1] not in VERDICTS:
+      reason = f"{parts[1]!r} is not one of {', '.join(VERDICTS)}"
+    elif not parts[2].strip():
+      reason = "its evidence is empty"
+    elif parts[0].strip() not in known:
+      reason = f"{parts[0].strip()} is not a candidate of {sid}"
+    elif parts[0].strip() in taken:
+      reason = f"{parts[0].strip()} already has an answer"
+    if reason:
+      bad.append(f"line {number}: {raw.strip()} ({reason})")
+      continue
+    taken.add(parts[0].strip())
+    answers.append((parts[0].strip(), parts[1], parts[2].strip()))
+  return answers, bad
+
+
+def cell(value) -> str:
+  """A Markdown table cell: one line, its pipes escaped."""
+  return " ".join(str(value).split()).replace("|", "\\|")
+
+
+def report(sid: str, data: dict) -> str:
+  """The sweep's report from everything recorded so far: one row per candidate, `unanswered` when it has no answer."""
+  answers = data.get("answers") or {}
+  rows = [f"# Sweep {sid}", "", f"{len(answers)} of {len(data['candidates'])} candidates answered, "
+          f"{len(data.get('batches') or [])} batches recorded.", "",
+          "| id | file | line | verdict | evidence |", "| --- | --- | --- | --- | --- |"]
+  for c in data["candidates"]:
+    answer = answers.get(c.get("id")) or {}
+    rows.append(f"| {cell(c.get('id'))} | {cell(c.get('file'))} | {cell(c.get('line'))} | "
+                f"{cell(answer.get('verdict', 'unanswered'))} | {cell(answer.get('evidence', ''))} |")
+  return "\n".join(rows) + "\n"
+
+
+def record(st: core.Store, args) -> int:
+  if not ISOLATION_RE.match(args.isolation):
+    raise core.HandoffError(f"sweep: --isolation {args.isolation!r} is not clean or exposed:<what>")
+  data = load_sweep(st, args.sweep)
+  try:
+    text = core.read_text(Path(args.answers).expanduser())
+  except (OSError, UnicodeDecodeError) as error:
+    raise core.HandoffError(f"sweep: cannot read --answers {args.answers}: {error}") from None
+  answers, bad = parse_batch(text, data, args.sweep)
+  if bad:
+    raise core.HandoffError(f"sweep: the batch is refused, nothing recorded; {len(bad)} bad lines:\n  " + "\n  ".join(bad))
+  if not answers:
+    raise core.HandoffError(f"sweep: {args.answers} holds no answer")
+  batches = list(data.get("batches") or [])
+  stored = dict(data.get("answers") or {})
+  for cid, verdict, said in answers:
+    stored[cid] = {"verdict": verdict, "evidence": said, "batch": len(batches)}
+  batches.append({"isolation": args.isolation})
+  data = {**data, "answers": stored, "batches": batches}
+  core.atomic_write(st.path("sweep", args.sweep), data)
+  core.atomic_write(st.path("sweep", f"{args.sweep}.md"), report(args.sweep, data))
+  print(f"{args.sweep}: batch {len(batches) - 1} recorded, {len(answers)} answers; "
+        f"{len(stored)} of {len(data['candidates'])} candidates answered")
+  return 0
+
+
 def run(args):
   st = core.store(core.git_toplevel(Path.cwd()))
   card = core.require_runcard(args, SKILLS)
   if card["artifact"] != "store":  # a sweep card's artifact is the literal `store`
     raise core.HandoffError(f"runcard: {args.runcard} is for {card['artifact']}, not store")
-  return {"candidates": candidates}[args.action](st, args)
+  return {"candidates": candidates, "record": record}[args.action](st, args)
