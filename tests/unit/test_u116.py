@@ -206,6 +206,16 @@ def test_rules_files(world, path, rules):
   assert [c["file"] for c in candidates if c["source"] == "rules"] == ([path] if rules else [])
 
 
+@pytest.mark.parametrize("entry", [{"file": "./docs/reference/rules.md"}, {"dir": "./docs/reference/"}, {"dir": "docs/reference"}])
+def test_rules_instructions_spelling(world, entry):
+  # an `instructions` file or dir spelled with `./` or a trailing slash names the same tracked file
+  card = sweep_world(world)
+  set_config(world, repo="o/r", instructions=[{**entry, "to": ["builder"]}])
+  commit(world, {"src/a.py": "a = 1\n", "docs/reference/rules.md": "# Notes\n\nSee `src/gone.py`.\n"}, 3)
+  result = run(world, "sweep", "candidates", "--runcard", card)
+  assert [c["file"] for c in sweep_data(world, result)["candidates"] if c["source"] == "rules"] == ["docs/reference/rules.md"]
+
+
 @pytest.mark.parametrize("span, candidate", [
     ("src/gone.py", True), ("src/a.py", False), ("src/a.py:12", False), ("src/gone.py:3-9", True),
     ("tests/test_a.py::test_x", False), ("tests/test_gone.py::test_x", True),
