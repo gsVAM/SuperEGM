@@ -43,6 +43,18 @@ def test_inbox_skill_describes_the_redesign_row():
   assert "until the unit's track has a child" in row and "superegm track origin <new track> u:<handoff>/<U>" in row
 
 
+def find_paragraph(name):
+  """The paragraph of a skill holding `superegm track find`, whitespace folded."""
+  text = skill_text(name)
+  return " ".join(next(p for p in re.split(r"\n\s*\n", text) if "superegm track find" in p).split())
+
+
+def test_using_superegm_checks_tracks_first():
+  para = find_paragraph("using-superegm")
+  assert all(n in para for n in ("superegm track find", "a bug, a TODO, an issue or a plan item",
+                                 "`done` or `dropped`", "evidence", "`.superegm/config.json`"))
+
+
 @pytest.mark.parametrize("tracks, shown", [
   (None, True), ("T1 origin u:H/U01", False), ("T1 origin u:H/U02", True), ("T1 origin h:H", True),
   ("origins {h:H2: u:H/U01}, H2 a second handoff", False), ("tracks.json holding `{`", True),
