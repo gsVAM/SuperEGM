@@ -161,3 +161,18 @@ def test_spec_candidates(world, approvals, age_days, candidate):
   assert not candidate or (found[0]["file"], found[0]["line"]) == ("docs/specs/x.md", 1)
   assert not candidate or (found[0]["evidence"]["blame"]["commit"] == x_sha7 and 1 <= len(found[0]["evidence"]["log"]) <= 5)
   assert not candidate or ([t["id"] for t in found[0]["evidence"]["tracks"]] == (["h:H"] if approvals == "latest voided" else []))
+
+
+@pytest.mark.parametrize("path, rules", [
+    ("CLAUDE.md", True), ("pkg/sub/CLAUDE.md", True), ("docs/claude.md", True), ("AGENTS.md", True),
+    ("x/gemini.md", True), (".claude/agents/a.md", True), ("docs/reference/rules.md", True),
+    ("README.md", False), ("docs/notes.md", False),
+])
+def test_rules_files(world, path, rules):
+  # the line "See `src/gone.py`." (src/ tracked, src/gone.py not) is a candidate only in a rules file; docs/reference/rules.md is an `instructions` file
+  card = sweep_world(world)
+  set_config(world, repo="o/r", instructions=[{"file": "docs/reference/rules.md", "to": ["builder"]}])
+  commit(world, {"src/a.py": "a = 1\n", path: "# Notes\n\nSee `src/gone.py`.\n"}, 3)
+  result = run(world, "sweep", "candidates", "--runcard", card)
+  candidates = sweep_data(world, result)["candidates"]
+  assert [c["file"] for c in candidates if c["source"] == "rules"] == ([path] if rules else [])
