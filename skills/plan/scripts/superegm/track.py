@@ -151,14 +151,15 @@ def stopper(by) -> str:
 
 
 def stop_reason(foreman: dict):
-  """A stop's reason: that of the last `rulings[]` entry whose ruling before ` — ` is `stopped.reason` (None when that
-  ruling gave none), else `stopped.reason` itself, as a stop written with no ruling (`--posted closed:<n>`) holds it."""
-  reason = foreman["stopped"].get("reason")
+  """A stop's reason: the recorded `reason` of the last `rulings[]` entry whose ruling before ` — ` is `stopped.reason`
+  (both stripped, as `decision`'s readers of `rulings[]` compare them; None when that ruling recorded none, whatever its
+  text), else `stopped.reason` itself, as a stop written with no ruling (`--posted closed:<n>`) holds it."""
+  reason = str(foreman["stopped"].get("reason") or "").strip()
   for entry in reversed(foreman.get("rulings") or []):
     text = str(entry.get("ruling") or "") if isinstance(entry, dict) else ""
-    if reason and text.split(" — ", 1)[0] == reason:
-      return entry.get("reason") or text.partition(" — ")[2] or None
-  return reason
+    if reason and text.partition(" — ")[0].strip() == reason:
+      return entry.get("reason")
+  return reason or None
 
 
 def unit_track(hs: core.Store, state: dict, uid: str, ended, origins: dict) -> dict:
