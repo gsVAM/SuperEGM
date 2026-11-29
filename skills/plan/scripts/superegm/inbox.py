@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: the inbox and notify subcommands (spec section 11.2, U23); the driver lines, `--all` over the registry and notify under a driver card (U24); the `kill_failed` item's text and the stamps read through `core.epoch` (U31); its own `notify_timeout_seconds` config key and `init` line, moved from `__init__` and `init` (U32); `kill_group` renamed `sigkill_hook` (U48); the mode read card, then frozen, then `config.mode`, and a chained handoff's `waiting …` and `ready to integrate` lines (U45); the `proceed again` item and the merge on the authorizing outcome (U92); the `conflict` item (U62); a ruling's action the inbox with its `forms` and `on`, a review's its skill session, and `inbox withdrawn` (U72); no merge item for a head a `respec:` mark holds (U86); a contested item carries the unconverged panel's verdict line (U88), a head contest held only while the store's panel record for its review and round is open (U88); the `waiting respec R<n>` line of a respec from a review's design finding (U91); the `owner` item giving a spec fid `finding upheld`, `finding overruled` and `respec` in place of `<fid> allowed`, and a contest copy whose chain reaches a spec fid of the word, or a spec fid its decision ruled, listed through that fid's item alone, and a fid's earlier ruling read within its own head review (U104's owner-only spec findings, 1.3 design section 3.8); every proceed offer's form names its head, a handoff approved for another repository is one `repo mismatch` line, no undo beside a proceed's merge, and a capped round's contest no panel will rule is listed (U107, 1.3 design section 3.9).
+# Added by SuperEGM (gsVAM), 2026: the inbox and notify subcommands (spec section 11.2, U23); the driver lines, `--all` over the registry and notify under a driver card (U24); the `kill_failed` item's text and the stamps read through `core.epoch` (U31); its own `notify_timeout_seconds` config key and `init` line, moved from `__init__` and `init` (U32); `kill_group` renamed `sigkill_hook` (U48); the mode read card, then frozen, then `config.mode`, and a chained handoff's `waiting …` and `ready to integrate` lines (U45); the `proceed again` item and the merge on the authorizing outcome (U92); the `conflict` item (U62); a ruling's action the inbox with its `forms` and `on`, a review's its skill session, and `inbox withdrawn` (U72); no merge item for a head a `respec:` mark holds (U86); a contested item carries the unconverged panel's verdict line (U88), a head contest held only while the store's panel record for its review and round is open (U88); the `waiting respec R<n>` line of a respec from a review's design finding (U91); the `owner` item giving a spec fid `finding upheld`, `finding overruled` and `respec` in place of `<fid> allowed`, and a contest copy whose chain reaches a spec fid of the word, or a spec fid its decision ruled, listed through that fid's item alone, and a fid's earlier ruling read within its own head review (U104's owner-only spec findings, 1.3 design section 3.8); every proceed offer's form names its head, a handoff approved for another repository is one `repo mismatch` line, no undo beside a proceed's merge, and a capped round's contest no panel will rule is listed (U107, 1.3 design section 3.9); the `redesign` row stays until the unit's track has a child, read as `track.all_tracks` lists it, and names `track origin` (U115, 1.3 design section 4.4).
 
 """superegm inbox [--all] [--json] [--handoff <id>]: one line per item that needs the owner across the
 store's open handoffs, read-only and with no run card; superegm inbox withdrawn --pr <n> --reason <text>: the merge
@@ -521,6 +521,17 @@ def chain_items(store: core.Store, hs: core.Store, repo: str, hid: str, state: d
   return [{"repo": repo, "subject": hid, "kind": "driver", "action": action, "fingerprint": f"chain:{hid}:{action}"}]
 
 
+def has_child(store: core.Store, tid: str) -> bool:
+  """Whether a track of `track.all_tracks` (derived and owned, as `track show` lists children) has `tid` as its origin
+  (U115, 1.3 design section 4.4). A `tracks.json` that is not valid reads as no child, so the inbox never fails on it;
+  `==` never hashes an origin, so a hand-edited non-string one is no child either."""
+  from superegm import track  # track imports runcard, as this module does
+  try:
+    return any(t.get("origin") == tid for t in track.all_tracks(store))
+  except core.HandoffError:
+    return False
+
+
 def inbox_items(store: core.Store, handoff_ids: list) -> list:
   """What needs the owner across the handoffs `handoff_ids` (spec section 11.2), one dict per item: `repo`,
   `subject`, `kind`, `action`, `fingerprint` and `handoff`, a ruling's `forms` and `on` too (U72), a `merge`,
@@ -552,8 +563,9 @@ def inbox_items(store: core.Store, handoff_ids: list) -> list:
       found += kill_failed_items(hs, repo, uid)  # a stopped unit's launch too: the kill is what is left (U31)
       stopped = foreman.get("stopped")
       if stopped:
-        if stopped.get("brief"):
-          found.append(item(repo, uid, "redesign", f"/superegm:brainstorming {stopped['brief']}", Path(stopped["brief"]).name))
+        if stopped.get("brief") and not has_child(store, f"u:{hid}/{uid}"):
+          found.append(item(repo, uid, "redesign", f"/superegm:brainstorming {stopped['brief']}, then link its work with"
+                            f" `superegm track origin <new track> u:{hid}/{uid}`", Path(stopped["brief"]).name))
         found += conflict_items(repo, state, uid, foreman, load_launches(hs, uid), parallel)  # U62: a stop shows it too
         continue
       if report.unit_view(state, uid)["landed"]:

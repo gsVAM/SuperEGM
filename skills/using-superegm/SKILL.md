@@ -5,7 +5,7 @@ effects: none
 description: Use when starting any conversation - establishes how to find and use skills, requiring skill invocation before ANY response including clarifying questions
 ---
 
-<!-- From superpowers 7.0.0 (MIT); modified by SuperEGM (gsVAM), 2026: renamed to using-superegm; superegm names, the typed and auto-invoked lists, the phase rule; the Claude Code reference only; the four rules of design section 5 (U19); the inbox line (U23); the driver in the typed list (U24); the line on the brainstorm's review and build design step (U64); the typed list takes the inbox and the owner's answers move there (U70); the retro in the typed list (U87). -->
+<!-- From superpowers 7.0.0 (MIT); modified by SuperEGM (gsVAM), 2026: renamed to using-superegm; superegm names, the typed and auto-invoked lists, the phase rule; the Claude Code reference only; the four rules of design section 5 (U19); the inbox line (U23); the driver in the typed list (U24); the line on the brainstorm's review and build design step (U64); the typed list takes the inbox and the owner's answers move there (U70); the retro in the typed list (U87); the `track find` line (U115, 1.3 design section 4.4). -->
 
 In Claude Code or Cowork, read `${CLAUDE_PLUGIN_ROOT}/docs/claude.md` first.
 
@@ -26,6 +26,8 @@ This is not negotiable. You cannot rationalize your way out of this.
 Then announce "Using [skill] to [purpose]" and follow the skill exactly. If it has a checklist, create a todo per item.
 
 After a spec is written, the brainstorming skill designs the SDLC workflow that reviews and builds it, from reviewers to `superegm doctor` and the chain, before `/superegm:review-spec`.
+
+In a repository with `.superegm/config.json`, before starting work on a bug, a TODO, an issue or a plan item, run `superegm track find` on it; if a track for it is `done` or `dropped`, say so and show its evidence (`superegm track show <id>`) before doing anything.
 
 ## Skill Priority
 

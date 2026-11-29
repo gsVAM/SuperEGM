@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U23's tests of the inbox and the notify hook (spec section 11.2).
-# Modified by SuperEGM (gsVAM), 2026: the stall's proceed form names its head, and no #250 panel line in the seeds (U107, 1.3 design section 3.9).
+# Modified by SuperEGM (gsVAM), 2026: the stall's proceed form names its head, and no #250 panel line in the seeds (U107, 1.3 design section 3.9); the redesign row names `track origin` (U115, 1.3 design section 4.4).
 
 """U23: `inbox_items` and `superegm inbox`, `notify_lines` and `superegm notify`.
 Fixtures: conftest's `world`; `wave_store` and `open_wave_card` from test_wave.py."""
@@ -86,14 +86,14 @@ KINDS = {"decision", "cap", "contested", "merge", "stalled", "escalated", "redes
   ({"escalated": ["spec-sample-c1:design-1-1"], **U()}, [("spec-sample-c1", "escalated", "answer in your plan session", "spec-sample-c1/escalated/design-1-1")]),
   (U(reviews=REVIEW("integrate", "spec-sample-integrate-c1", {1: ROUND(1, [{**F("high")[0], "disposition": "escalated"}])})),
    [("spec-sample-integrate-c1", "escalated", "answer in your integrate session", "spec-sample-integrate-c1/escalated/foreman-1-1")]),
-  (U(stopped={"by": "judges:p1", "reason": "redesign — why", "at": "t", "brief": "/s/U01-q1.brainstorm.md"}), [("U01", "redesign", "/superegm:brainstorming /s/U01-q1.brainstorm.md", "U01/redesign/U01-q1.brainstorm.md")]),
+  (U(stopped={"by": "judges:p1", "reason": "redesign — why", "at": "t", "brief": "/s/U01-q1.brainstorm.md"}), [("U01", "redesign", "/superegm:brainstorming /s/U01-q1.brainstorm.md, then link its work with `superegm track origin <new track> u:<hid>/U01`", "U01/redesign/U01-q1.brainstorm.md")]),
   (U(rounds=POSTED(), reviews=HEAD(1, [{**F("high")[0], "claim": "test-delta: tests/test_x.py:3 removed"}])), [("U01", "test-delta", [ALLOWED('foreman-1-1')], "U01/test-delta/1/foreman-1-1")]),
   (U(rounds=POSTED(1, "owner: foreman-1-1, foreman-1-2")), [("U01", "owner", [ALLOWED(f'foreman-1-{i}')], f"U01/owner/1/foreman-1-{i}") for i in (1, 2)])])
 def test_inbox_items_lists_what_needs_the_owner(world, seeded, expect):
   card = open_wave_card(world)
   s = seed(world, **seeded)
   items = inbox_items(s, [s.handoff_id])
-  shown = lambda act: ("answer in the inbox", act, ISSUE) if isinstance(act, list) else (act, None, None)
+  shown = lambda act: ("answer in the inbox", act, ISSUE) if isinstance(act, list) else (act.replace("<hid>", s.handoff_id), None, None)
   assert [(i["subject"], i["kind"], i["action"], i.get("forms"), i.get("on"), i["fingerprint"]) for i in items] == \
       [(sub, kind, *shown(act), fp) for sub, kind, act, fp in expect] + [(card, "wave", "information: open 0 min", None, None, card)]
   assert all(i["repo"] == REPO for i in items) and {i["kind"] for i in items} <= KINDS

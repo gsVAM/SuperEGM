@@ -5,7 +5,7 @@ effects: working-tree
 description: "You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a talk, a business, a renovation)."
 ---
 
-<!-- From superpowers 7.0.0 (MIT); modified by SuperEGM (gsVAM), 2026: spec path docs/specs, the builder check, the Units section, the review-spec gate, the brainstorm-brief lookup; the brief in the handoff's own directory (U32); the team brainstorm (U34); the triage section offered (U39); the SDLC workflow step (U64); the chain offered after doctor passes, nothing written outside the repository (U71); the reference documents offered once in the SDLC workflow step (U75); the visual companion restored, its session directory .superegm/brainstorm/ (U83); the triage fields, the red flags, and Ground to cover, Offer recon, Questions that work and Spike to feel things out moved word for word into references/ (U83). -->
+<!-- From superpowers 7.0.0 (MIT); modified by SuperEGM (gsVAM), 2026: spec path docs/specs, the builder check, the Units section, the review-spec gate, the brainstorm-brief lookup; the brief in the handoff's own directory (U32); the team brainstorm (U34); the triage section offered (U39); the SDLC workflow step (U64); the chain offered after doctor passes, nothing written outside the repository (U71); the reference documents offered once in the SDLC workflow step (U75); the visual companion restored, its session directory .superegm/brainstorm/ (U83); the triage fields, the red flags, and Ground to cover, Offer recon, Questions that work and Spike to feel things out moved word for word into references/ (U83); the `track find` line (U115, 1.3 design section 4.4). -->
 
 # Brainstorming
 
@@ -36,6 +36,7 @@ For each brief, take the unit id from its file name (`<unit>-<decision id>.brain
 For a brief of a unit stopped for redesign whose issue is still open, start from the brief: say so in one line, naming the handoff and the unit, and read what the owner asked, the findings and the deviations before your first question; the brief carries no range, so read the unit body's `Spec:` range at the sha that line cites (the `Spec:` range, never the checkout's bytes).
 A brief whose issue is closed is left in place and never offered.
 If `.superegm/brainstorm.md` exists, read it at the start too, before you go on, with or without a brief: the owner's questions for every brainstorm, not the per-decision brief. Work them in one at a time as your questions after the first message.
+For a new topic, run `superegm track find` on it first; if a track is `done` or `dropped`, say so with its evidence (`superegm track show <id>`).
 With no such brief, go on to "Your First Message".
 
 ## Your First Message
