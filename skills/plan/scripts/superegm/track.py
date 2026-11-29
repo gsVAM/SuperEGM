@@ -75,9 +75,14 @@ def load(store: core.Store) -> dict:
     data = json.loads(core.read_text(path))
   except ValueError as error:
     raise core.HandoffError(f"track: {path} is not JSON: {error}") from None
-  if not isinstance(data, dict) or not isinstance(data.get("tracks"), list) or not isinstance(data.get("origins") or {}, dict):
+  if not isinstance(data, dict) or not isinstance(data.get("tracks"), list):
     raise core.HandoffError(f"track: {path} is not a JSON object holding a `tracks` list")
-  return {"tracks": data["tracks"], "origins": data.get("origins") or {}}
+  origins = data.get("origins", {})
+  if not all(isinstance(t, dict) and isinstance(t.get("id"), str) and isinstance(t.get("links", []), list) for t in data["tracks"]):
+    raise core.HandoffError(f"track: {path}: every track must be an object with a string `id` and a `links` list")
+  if not isinstance(origins, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in origins.items()):
+    raise core.HandoffError(f"track: {path}: `origins` must map a track id to a track id")
+  return {"tracks": data["tracks"], "origins": origins}
 
 
 def save(store: core.Store, data: dict) -> None:
