@@ -18,6 +18,7 @@ batch, naming every bad line, and nothing is stored (spec section 5.3)."""
 import calendar
 import json
 import re
+import subprocess
 import time
 from pathlib import Path
 
@@ -52,8 +53,11 @@ def register(subparsers):
 
 
 def git(root: Path, args) -> str:
-  """A hook-free git read; '' when git refuses (no match, a path absent at `HEAD`)."""
-  return core.run_git(args, root, check=False)
+  """A hook-free git read; '' when git refuses (no match, a path absent at `HEAD`). Bytes that are not UTF-8 (a binary
+  spec, a Latin-1 TODO line) are replaced rather than ending the sweep."""
+  with core.hook_free() as pairs:
+    done = subprocess.run(["git", *pairs, *args], cwd=str(root), capture_output=True)
+  return done.stdout.decode("utf-8", errors="replace") if done.returncode == 0 else ""
 
 
 def today() -> str:
@@ -132,7 +136,8 @@ class Reader:
 
 def references(text: str, repo: str) -> tuple:
   """`(issues, texts)`: the issue keys a line names in order (`#<n>` in `repo`, `<owner>/<repo>#<n>` in another), each with
-  the repository it is read from, and the texts a track is matched by (`#<n>` of `repo`, `U<n>`)."""
+  the repository it is read from, and the link texts a track is matched by (`issue:#<n>` and `pr:#<n>` of `repo`,
+  `unit:U<n>`), so a title or evidence merely holding the number is no match."""
   issues, texts = {}, []
   for owner, name, number in URL_RE.findall(text):
     there = f"{owner}/{name}"
@@ -140,8 +145,8 @@ def references(text: str, repo: str) -> tuple:
     issues.setdefault(key, there)
   for number in ISSUE_RE.findall(URL_RE.sub(" ", text)):
     issues.setdefault(f"#{number}", repo)
-  texts += [key for key in issues if key.startswith("#")]
-  texts += list(dict.fromkeys(UNIT_REF_RE.findall(text)))
+  texts += [f"{kind}:{key}" for key in issues if key.startswith("#") for kind in ("issue", "pr")]
+  texts += [f"unit:{uid}" for uid in dict.fromkeys(UNIT_REF_RE.findall(text))]
   return issues, texts
 
 
@@ -189,7 +194,7 @@ def spec_candidates(reader: Reader, st: core.Store, tracks: list) -> list:
     entries = core.load_approvals(st, rel)
     if not (entries[-1].get("voided_by") if entries else age(last[1]["date"]) > AGE_DAYS):
       continue
-    texts = list(dict.fromkeys(f"handoff:{e['handoff_id']}" for e in entries if e.get("handoff_id"))) + [rel]
+    texts = list(dict.fromkeys(f"handoff:{e['handoff_id']}" for e in entries if e.get("handoff_id"))) + [f"spec:{rel}"]
     found.append((last[0], {"source": "spec", "file": rel, "line": 1, "text": reader.first_line(rel),
                             "evidence": evidence(reader, rel, last[1], tracks=matching(tracks, texts))}))
   return found
