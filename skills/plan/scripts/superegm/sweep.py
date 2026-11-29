@@ -203,20 +203,30 @@ def rules_files(reader: Reader) -> list:
           if f.rsplit("/", 1)[-1].lower() in RULES_NAMES or (f.startswith(".claude/") and f.endswith(".md")) or f in wanted]
 
 
-def span_path(span: str):
-  """The path a backticked span is checked as, or None when it is not path-shaped."""
-  return span if "/" in span else None
+SUFFIX_RE = re.compile(r"(?:::[^/]+|:\d+(?:-\d+)?)$")  # a `::<name>`, `:<line>` or `:<a>-<b>` suffix
+
+
+def span_path(span: str, top: set):
+  """The path a backticked span is checked as, or None when it is not path-shaped: the span cut at its first space, its
+  `:<line>`, `:<a>-<b>` or `::<name>` suffix removed, holding a `/` and none of `<`, `>`, `*` and `{`, and starting with
+  the name of a top-level tracked file or directory (`top`). URLs, home and absolute paths, refs, `owner/repo` names,
+  commands and bare file names are therefore none."""
+  path = SUFFIX_RE.sub("", span.split(" ", 1)[0])
+  if "/" not in path or any(c in path for c in "<>*{") or path.split("/", 1)[0] not in top:
+    return None
+  return path
 
 
 def rules_candidates(reader: Reader) -> list:
   """`(seconds, candidate)` of every rules-file line holding a backticked path-shaped span that names nothing tracked at
   `HEAD`; its evidence's `spans` says, for each path-shaped span of the line, whether it names something tracked."""
   names, found = reader.names(), []
+  top = {name for name in names if "/" not in name}
   for rel in rules_files(reader):
     for number, text in enumerate(reader.text(rel).split("\n"), 1):
       spans = {}
       for match in core.SPAN_RE.finditer(text):
-        path = span_path(match.group(2))
+        path = span_path(match.group(2), top)
         if path is not None:
           spans[path] = path.rstrip("/") in names
       if not spans or all(spans.values()):
