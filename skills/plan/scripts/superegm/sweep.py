@@ -376,8 +376,6 @@ def record(st: core.Store, args) -> int:
   answers, bad = parse_batch(text, data, args.sweep)
   if bad:
     raise core.HandoffError(f"sweep: the batch is refused, nothing recorded; {len(bad)} bad lines:\n  " + "\n  ".join(bad))
-  if not answers:
-    raise core.HandoffError(f"sweep: {args.answers} holds no answer")
   batches = list(data.get("batches") or [])
   stored = dict(data.get("answers") or {})
   for cid, verdict, said in answers:
