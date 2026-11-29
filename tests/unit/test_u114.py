@@ -147,6 +147,10 @@ UNIT_FACTS = {
     "status.units.U1 landed, landed_confirmed 2026-11-22T08:00:00Z": lambda f: f.file("U1", 41).landed("U1", "2026-11-22T08:00:00Z"),
     "stopped.by gsVAM, the ruling `stop — out of scope`":
         lambda f: f.file("U1", 41).stopped("U1", {"by": "gsVAM", "reason": "stop"}, [ruling("stop — out of scope", "gsVAM", "out of scope")]),
+    "stopped.by gsVAM, the ruling `stop — out of scope` recorded with reason null":
+        lambda f: f.file("U1", 41).stopped("U1", {"by": "gsVAM", "reason": "stop"}, [ruling("stop — out of scope", "gsVAM", None)]),
+    "stopped.by gsVAM, reason `stop the unit`, the ruling `stop the unit  — out of scope` typed with two spaces":
+        lambda f: f.file("U1", 41).stopped("U1", {"by": "gsVAM", "reason": "stop the unit"}, [ruling("stop the unit  — out of scope", "gsVAM", "out of scope")]),
     "stopped.by judges:p1, the ruling `stop` with reason null":
         lambda f: f.file("U1", 41).stopped("U1", {"by": "judges:p1", "reason": "stop"}, [ruling("stop", "judges:p1", None)]),
     "stopped.by superegm, reason `relaunch spent`, no ruling":
@@ -166,6 +170,8 @@ UNIT_FACTS = {
     ("pr #301 merged 2026-11-21, then foreman stopped by owner", "done", "pr:#301 merged 2026-11-21"),
     ("status.units.U1 landed, landed_confirmed 2026-11-22T08:00:00Z", "done", "landed, confirmed by the owner 2026-11-22"),
     ("stopped.by gsVAM, the ruling `stop — out of scope`", "dropped", "stopped by owner: out of scope"),
+    ("stopped.by gsVAM, the ruling `stop — out of scope` recorded with reason null", "dropped", "stopped by owner: no reason given"),
+    ("stopped.by gsVAM, reason `stop the unit`, the ruling `stop the unit  — out of scope` typed with two spaces", "dropped", "stopped by owner: out of scope"),
     ("stopped.by judges:p1, the ruling `stop` with reason null", "dropped", "stopped by judges: no reason given"),
     ("stopped.by superegm, reason `relaunch spent`, no ruling", "dropped", "stopped by superegm: relaunch spent"),
     ("an earlier ruling `relaunch — flaky`, then stopped.by gsVAM, reason `closed #12 by gsVAM`, no stop ruling", "dropped", "stopped by owner: closed #12 by gsVAM"),
