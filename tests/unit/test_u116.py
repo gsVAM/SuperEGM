@@ -129,3 +129,35 @@ def test_todo_candidates(world, path, line, age_days, candidate, issues, tracks)
   assert not candidate or (found[0]["file"], found[0]["line"], found[0]["text"].strip()) == (path, 1, line)
   assert not candidate or (found[0]["evidence"]["issues"], found[0]["evidence"]["tracks"]) == (issues, tracks)
   assert [(c["file"], c["line"], c["evidence"]["blame"]) for c in dirty] == [(c["file"], c["line"], c["evidence"]["blame"]) for c in found]
+
+
+APPROVALS = {  # the approval history of docs/specs/x.md, as `approvals/x.json` holds it
+    "none": None,
+    "approved": [("H", None)],
+    "latest voided": [("H", "R1")],
+    "approved, voided, approved again": [("H", "R1"), ("H2", None)],
+}
+
+
+@pytest.mark.parametrize("approvals, age_days, candidate", [
+    ("none", 91, True), ("none", 89, False), ("approved", 400, False),
+    ("latest voided", 3, True), ("approved, voided, approved again", 3, False),
+])
+def test_spec_candidates(world, approvals, age_days, candidate):
+  # docs/specs/x.md, handoff H when approved; found: the `spec` candidates of `superegm sweep candidates`; x_sha7: x.md's last commit
+  card = sweep_world(world)
+  spec = world.repo / "docs/specs/x.md"
+  history = APPROVALS[approvals]
+  if history:
+    (world.artifacts / "handoffs").mkdir(parents=True, exist_ok=True)
+    (world.artifacts / "handoffs/H.json").write_text(json.dumps({"id": "H", "spec": str(spec), "opened_at": "2026-01-01T00:00:00Z", "closed_at": None}), encoding="utf-8")
+    entries = [{"kind": "opening", "path": str(spec), "handoff_id": hid, "voided_by": voided, "approved_at": "2026-01-01T00:00:00Z"} for hid, voided in history]
+    (world.artifacts / "approvals/x.json").write_text(json.dumps({"path": str(spec), "entries": entries}), encoding="utf-8")
+  commit(world, {"docs/specs/x.md": "# X\n\nA draft.\n"}, age_days + 10, "draft x")
+  x_sha7 = commit(world, {"docs/specs/x.md": "# X\n\nA draft, again.\n"}, age_days, "redraft x")[:7]
+  result = run(world, "sweep", "candidates", "--runcard", card)
+  found = [c for c in sweep_data(world, result)["candidates"] if c["source"] == "spec"]
+  assert bool(found) is candidate
+  assert not candidate or (found[0]["file"], found[0]["line"]) == ("docs/specs/x.md", 1)
+  assert not candidate or (found[0]["evidence"]["blame"]["commit"] == x_sha7 and 1 <= len(found[0]["evidence"]["log"]) <= 5)
+  assert not candidate or ([t["id"] for t in found[0]["evidence"]["tracks"]] == (["h:H"] if approvals == "latest voided" else []))
