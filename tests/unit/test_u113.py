@@ -40,7 +40,10 @@ def by_id(world, tid):
   return next(t for t in tracks_of(world)["tracks"] if t["id"] == tid)
 
 
-@pytest.mark.parametrize("held", [None, "{", "[]", '{"origins": {}}'])
+@pytest.mark.parametrize("held", [None, "{", "[]", '{"origins": {}}',
+                                  '{"tracks": ["x"]}', '{"tracks": [{"title": "no id"}]}', '{"tracks": [{"id": 5}]}',
+                                  '{"tracks": [{"id": "T1", "links": "issue:#1"}]}', '{"tracks": [], "origins": []}',
+                                  '{"tracks": [], "origins": {"h:x": 5}}'])
 def test_tracks_store_kind_and_load(world, held):
   artifacts = world.artifacts
   store = superegm.Store(artifacts)
