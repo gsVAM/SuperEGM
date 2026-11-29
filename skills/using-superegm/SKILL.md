@@ -27,7 +27,7 @@ Then announce "Using [skill] to [purpose]" and follow the skill exactly. If it h
 
 After a spec is written, the brainstorming skill designs the SDLC workflow that reviews and builds it, from reviewers to `superegm doctor` and the chain, before `/superegm:review-spec`.
 
-In a repository with `.superegm/config.json`, before starting work on a bug, a TODO, an issue or a plan item, run `superegm track find` on it; if a track for it is `done` or `dropped`, say so and show its evidence before doing anything.
+In a repository with `.superegm/config.json`, before starting work on a bug, a TODO, an issue or a plan item, run `superegm track find` on it; if a track for it is `done` or `dropped`, say so and show its evidence (`superegm track show <id>`) before doing anything.
 
 ## Skill Priority
 
