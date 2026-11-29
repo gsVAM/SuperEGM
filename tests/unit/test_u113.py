@@ -249,6 +249,9 @@ def test_track_card_is_the_literal_store(world):
   """A track card's artifact is the literal `store`: a file of that name in the working directory does not change it,
   and a track card on a spec is no card for a store-wide write (1.3 design section 4.3)."""
   (world.repo / "store").write_text("a file named store\n", encoding="utf-8")
+  hid = json.loads((world.artifacts / "approvals/sample.json").read_text(encoding="utf-8"))["handoff_id"]  # the spec's handoff, a row of the store
+  (world.artifacts / "handoffs").mkdir()
+  (world.artifacts / f"handoffs/{hid}.json").write_text(json.dumps({"id": hid, "spec": str(world.spec), "opened_at": "2026-11-03T00:00:00Z", "closed_at": None}), encoding="utf-8")
   typed = run(world, "track", "add", "--kind", "fix", "--title", "typed")
   track_card = run(world, "runcard", "open", "--skill", "track", "--artifact", "store").out.strip()
   sweep_card = run(world, "runcard", "open", "--skill", "sweep", "--artifact", "store").out.strip()
