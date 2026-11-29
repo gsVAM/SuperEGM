@@ -63,6 +63,16 @@ class Facts:
     self.files["handoffs/H2.json"] = {"id": "H2", "spec": SPEC, "opened_at": "2026-11-25T00:00:00Z", "closed_at": None}
     return self
 
+  def landed(self, uid, confirmed):
+    """`status` saw the unit landed (`status.units.<U>.landed`) and the owner confirmed it (`units.<U>.landed_confirmed`)."""
+    self.units()[uid]["landed_confirmed"] = confirmed
+    self.files["H/state.json"].setdefault("status", {"units": {}})["units"][uid] = {"pr": None, "head": None, "ci": None, "landed": True}
+    return self
+
+  def launched(self, uid):
+    self.files[f"H/launches/{uid}.json"] = {"launches": [{"round": 1, "status": "running", "started_at": "2026-11-21T00:00:00Z"}]}
+    return self
+
   def untracked(self):
     del self.files["H/state.json"]["tracking"]
     return self
@@ -111,3 +121,54 @@ def test_handoff_track_status(tmp_path, facts, status, evidence):
   assert h["title"] == "docs/specs/x-design.md"
   assert h["links"] == ["handoff:H", "spec:docs/specs/x-design.md", "issue:#40"]  # state.json tracking number 40
   assert h_without_tracking_number["links"] == ["handoff:H", "spec:docs/specs/x-design.md"]
+
+
+def ruling(text, by, reason):
+  """A `rulings[]` entry of `foreman/<U>.json` as `decision rule` records it."""
+  return {"decision": "D-1", "ruling": text, "by": by, "reason": reason, "posted": "comment 9", "posted_at": "2026-11-21T00:00:00Z"}
+
+
+UNIT_FACTS = {
+    "units.U1.pr #301 merged_at 2026-11-21T09:00:00Z": lambda f: f.merged("U1", 41, 301, "2026-11-21T09:00:00Z"),
+    "pr #301 merged 2026-11-21, then foreman stopped by owner":
+        lambda f: f.merged("U1", 41, 301, "2026-11-21T09:00:00Z").stopped("U1", {"by": "gsVAM", "reason": "stop"}, [ruling("stop — late", "gsVAM", "late")]),
+    "status.units.U1 landed, landed_confirmed 2026-11-22T08:00:00Z": lambda f: f.file("U1", 41).landed("U1", "2026-11-22T08:00:00Z"),
+    "stopped.by gsVAM, the ruling `stop — out of scope`":
+        lambda f: f.file("U1", 41).stopped("U1", {"by": "gsVAM", "reason": "stop"}, [ruling("stop — out of scope", "gsVAM", "out of scope")]),
+    "stopped.by judges:p1, the ruling `stop` with reason null":
+        lambda f: f.file("U1", 41).stopped("U1", {"by": "judges:p1", "reason": "stop"}, [ruling("stop", "judges:p1", None)]),
+    "stopped.by superegm, reason `relaunch spent`, no ruling":
+        lambda f: f.file("U1", 41).stopped("U1", {"by": "superegm", "reason": "relaunch spent"}),
+    "an earlier ruling `relaunch — flaky`, then stopped.by gsVAM, reason `closed #12 by gsVAM`, no stop ruling":
+        lambda f: f.file("U1", 41).stopped("U1", {"by": "gsVAM", "reason": "closed #12 by gsVAM"}, [ruling("relaunch — flaky", "gsVAM", "flaky")]),
+    "stopped.by judges:p1 with stopped.brief /tmp/b.md":
+        lambda f: f.file("U1", 41).stopped("U1", {"by": "judges:p1", "reason": "redesign", "brief": "/tmp/b.md"}, [ruling("redesign", "judges:p1", None)]),
+    "handoff closed 2026-11-20, U1 not landed": lambda f: f.file("U1", 41).closed("2026-11-20T10:00:00Z"),
+    "an entry in launches/U1.json": lambda f: f.file("U1", 41).launched("U1"),
+    "filed, never launched": lambda f: f.file("U1", 41),
+}
+
+
+@pytest.mark.parametrize("facts, status, evidence", [
+    ("units.U1.pr #301 merged_at 2026-11-21T09:00:00Z", "done", "pr:#301 merged 2026-11-21"),
+    ("pr #301 merged 2026-11-21, then foreman stopped by owner", "done", "pr:#301 merged 2026-11-21"),
+    ("status.units.U1 landed, landed_confirmed 2026-11-22T08:00:00Z", "done", "landed, confirmed by the owner 2026-11-22"),
+    ("stopped.by gsVAM, the ruling `stop — out of scope`", "dropped", "stopped by owner: out of scope"),
+    ("stopped.by judges:p1, the ruling `stop` with reason null", "dropped", "stopped by judges: no reason given"),
+    ("stopped.by superegm, reason `relaunch spent`, no ruling", "dropped", "stopped by superegm: relaunch spent"),
+    ("an earlier ruling `relaunch — flaky`, then stopped.by gsVAM, reason `closed #12 by gsVAM`, no stop ruling", "dropped", "stopped by owner: closed #12 by gsVAM"),
+    ("stopped.by judges:p1 with stopped.brief /tmp/b.md", "dropped", "redesign by judges; brief /tmp/b.md"),
+    ("handoff closed 2026-11-20, U1 not landed", "dropped", "handoff closed 2026-11-20 without it"),
+    ("an entry in launches/U1.json", "in progress", None),
+    ("filed, never launched", "not started", None),
+])
+def test_unit_track_status(tmp_path, facts, status, evidence):
+  # U1 filed as issue #41, U2 unfiled; u: the u:H/U1 entry of track.all_tracks(store holding `facts`); unit_ids: the ids of its unit tracks
+  f = UNIT_FACTS[facts](Facts(tmp_path))
+  f.units()["U2"] = {}  # planned, in state.json, never filed: no issue number
+  tracks = track.all_tracks(f.write())
+  u = next(t for t in tracks if t["id"] == "u:H/U1")
+  unit_ids = [t["id"] for t in tracks if t["kind"] == "unit"]
+  assert (u["id"], u["kind"], u["status"], u["evidence"], u["origin"]) == ("u:H/U1", "unit", status, evidence, "h:H")
+  assert u["title"] == "U1: The first unit" and u["links"][:2] == ["unit:U1", "issue:#41"]
+  assert ("pr:#301" in u["links"]) is ("#301" in facts) and unit_ids == ["u:H/U1"]
