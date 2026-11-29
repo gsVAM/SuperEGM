@@ -6,6 +6,7 @@ unit and respec of the store is a track `h:<handoff>`, `u:<handoff>/<U>` or `r:<
 command and never written."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -206,3 +207,41 @@ def test_respec_track_status(tmp_path, facts, status, evidence):
   r = tracks_by_id(RESPEC_FACTS[facts](Facts(tmp_path)).write())["r:H/R1"]
   assert (r["id"], r["kind"], r["status"], r["evidence"], r["origin"]) == ("r:H/R1", "respec", status, evidence, "h:H")
   assert r["title"] == "H: respec R1"
+
+
+def run(world, *argv):
+  """`superegm <argv>` as written: its exit code, stdout and stderr."""
+  try:
+    code = world.main([str(a) for a in argv])
+  except SystemExit as stop:
+    code = stop.code
+  captured = world.capsys.readouterr()
+  return SimpleNamespace(code=code, out=captured.out, err=captured.err)
+
+
+def test_derived_tracks_join_the_commands(world):
+  # in this order: a 1.2.1 store (handoff H, U1 filed, respec R1, no tracks/ folder) read by listed[f] (ids `superegm track list <f>` prints), found (ids of `track find U1`) and shown (`track show u:H/U1`), then the tracks/ check; then `track add` makes owned T1; set_: `track set u:H/U1 --status done --evidence x`; origin[(a, b)]: `track origin a b`, run (u:H/U1, T1), then (h:H, r:H/R1), then (h:H, u:H/U1), then (u:H/U9, T1) for an unfiled U9; dangling: `track add --kind fix --title t --origin u:H/U9`; u1_after, shown_after: u:H/U1 and `track show u:H/U1` after (u:H/U1, T1)
+  artifacts = world.artifacts
+  store = Facts(artifacts).file("U1", 41).respec("R1").write()
+  ids = lambda out: [row.split("\t")[1] for row in out.splitlines()]
+  listed = {f: ids(run(world, "track", "list", *f).out) for f in ((), ("--kind", "unit"))}
+  found = ids(run(world, "track", "find", "U1").out)
+  shown = run(world, "track", "show", "u:H/U1")
+  assert {"h:H", "u:H/U1", "r:H/R1"} <= set(listed[()]) and not (artifacts / "tracks").exists()  # the tracks/ check, here: the reads wrote nothing
+  card = world.open_card("track", "store")
+  assert run(world, "track", "add", "--kind", "fix", "--title", "a fix", "--runcard", card).out.strip() == "T1"
+  set_ = run(world, "track", "set", "u:H/U1", "--status", "done", "--evidence", "x", "--runcard", card)
+  origin = {}
+  origin[("u:H/U1", "T1")] = run(world, "track", "origin", "u:H/U1", "T1", "--runcard", card)
+  u1_after = tracks_by_id(store)["u:H/U1"]
+  shown_after = run(world, "track", "show", "u:H/U1")
+  for a, b in (("h:H", "r:H/R1"), ("h:H", "u:H/U1"), ("u:H/U9", "T1")):
+    origin[(a, b)] = run(world, "track", "origin", a, b, "--runcard", card)
+  dangling = run(world, "track", "add", "--kind", "fix", "--title", "t", "--origin", "u:H/U9", "--runcard", card)
+  assert listed[("--kind", "unit")] == ["u:H/U1"] and "u:H/U1" in found and "h:H" in shown.out
+  assert set_.code == 1 and "u:H/U1 is derived from the store" in set_.err
+  assert origin[("u:H/U1", "T1")].code == 0 and track.load(store)["origins"]["u:H/U1"] == "T1"
+  assert u1_after["origin"] == "T1" and "T1" in shown_after.out  # all_tracks and show report the owner's origin
+  assert origin[("h:H", "r:H/R1")].code == 1 and origin[("h:H", "u:H/U1")].code == 0  # u:H/U1's derived edge was replaced
+  assert origin[("u:H/U9", "T1")].code == 1 and "u:H/U9" not in track.load(store)["origins"]
+  assert dangling.code == 1 and [x["id"] for x in track.load(store)["tracks"]] == ["T1"]
