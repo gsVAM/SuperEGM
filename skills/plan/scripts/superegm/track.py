@@ -140,12 +140,73 @@ def landed(state: dict, uid: str):
   return ("landed", record) if unit_view(state, uid)["landed"] else None
 
 
-def handoff_track(store: core.Store, row: dict, origins: dict) -> dict:
-  """The track `h:<handoff>` of one handoff row, its status the first rule of spec section 4.2 that matches: its own latest
-  approval voided and `closed_at` set, dropped; `closed_at` set, done; a later approval of its spec opened another
-  handoff and it has no filed unit, dropped; otherwise in progress."""
+def stopper(by) -> str:
+  """Who stopped a unit, as its evidence names them: `judges` for `judges:<panel>`, `superegm` for the helper's own stop,
+  else `owner`."""
+  by = str(by or "")
+  return "judges" if by.startswith("judges:") else "superegm" if by == "superegm" else "owner"
+
+
+def stop_reason(foreman: dict):
+  """A stop's reason: that of the last `rulings[]` entry whose ruling before ` — ` is `stopped.reason` (None when that
+  ruling gave none), else `stopped.reason` itself, as a stop written with no ruling (`--posted closed:<n>`) holds it."""
+  reason = foreman["stopped"].get("reason")
+  for entry in reversed(foreman.get("rulings") or []):
+    text = str(entry.get("ruling") or "") if isinstance(entry, dict) else ""
+    if reason and text.split(" — ", 1)[0] == reason:
+      return entry.get("reason") or text.partition(" — ")[2] or None
+  return reason
+
+
+def unit_track(hs: core.Store, state: dict, uid: str, ended, origins: dict) -> dict:
+  """The track `u:<handoff>/<U>` of one filed unit, its status the first rule of spec section 4.2 that matches: its pull
+  request merged or `report.unit_view` landed, done; a stop or redesign recorded, dropped; its handoff's track done or
+  dropped, dropped; an entry in `launches/<U>.json`, in progress; otherwise not started."""
+  record = (state.get("units") or {}).get(uid) or {}
+  foreman = read_json(hs.path("foreman", uid))
+  stopped = foreman.get("stopped") if isinstance(foreman.get("stopped"), dict) else None
+  status, evidence = "not started", None
+  if hit := landed(state, uid):
+    if hit[0] == "merged":
+      evidence = f"pr:#{hit[1].get('number')} merged {day(hit[1]['merged_at'])}"
+    else:
+      confirmed = record.get("landed_confirmed")
+      evidence = f"landed, confirmed by the owner {day(confirmed)}" if confirmed else "landed"
+    status = "done"
+  elif stopped:
+    who = stopper(stopped.get("by"))
+    status = "dropped"
+    if stopped.get("brief"):
+      evidence = f"redesign by {who}; brief {stopped['brief']}"
+    else:
+      evidence = f"stopped by {who}: {stop_reason(foreman) or 'no reason given'}"
+  elif ended:
+    status, evidence = "dropped", ended
+  elif (read_json(hs.path("launches", uid)).get("launches") or []):
+    status = "in progress"
+  title = ((read_json(hs.path("units")).get("units") or {}).get(uid) or {}).get("title")
+  pr = (record.get("pr") or {}).get("number")
+  links = [f"unit:{uid}", f"issue:#{record['number']}"] + ([f"pr:#{pr}"] if pr else [])
+  tid = f"u:{hs.handoff_id}/{uid}"
+  return {"id": tid, "title": f"{uid}: {title}" if title else uid, "kind": "unit", "status": status,
+          "origin": origins.get(tid, f"h:{hs.handoff_id}"), "links": links, "evidence": evidence}
+
+
+def handoff_tracks(store: core.Store, row: dict, origins: dict) -> list:
+  """The tracks of one handoff row: `h:<handoff>`, then each filed unit's `u:<handoff>/<U>`."""
+  hs = core.handoff_store(store, row["id"])
+  state = read_json(hs.path("state"))
+  h, ended = handoff_track(store, row, state, origins)
+  return [h] + [unit_track(hs, state, uid, ended, origins) for uid in filed(state)]
+
+
+def handoff_track(store: core.Store, row: dict, state: dict, origins: dict) -> tuple:
+  """`(track, ended)`: the track `h:<handoff>` of one handoff row, its status the first rule of spec section 4.2 that
+  matches: its own latest approval voided and `closed_at` set, dropped; `closed_at` set, done; a later approval of its
+  spec opened another handoff and it has no filed unit, dropped; otherwise in progress. `ended` is the evidence of the
+  work it ended without (`handoff closed <date> without it`, `handoff superseded by <id>`) when the track is done or
+  dropped, else None."""
   hid = row["id"]
-  state = read_json(core.handoff_store(store, hid).path("state"))
   entries = approval_history(store, hid)
   own = [e for e in entries if e.get("handoff_id") == hid]
   closed = row.get("closed_at") or state.get("closed_at")
@@ -161,16 +222,19 @@ def handoff_track(store: core.Store, row: dict, origins: dict) -> dict:
   spec = row.get("spec")
   number = (state.get("tracking") or {}).get("number")
   links = [f"handoff:{hid}"] + ([f"spec:{spec}"] if spec else []) + ([f"issue:#{number}"] if number else [])
+  ended = None
+  if status in CLOSED:
+    ended = f"handoff closed {day(closed)} without it" if closed else f"handoff superseded by {later}"
   tid = f"h:{hid}"
   return {"id": tid, "title": spec or hid, "kind": "handoff", "status": status, "origin": origins.get(tid),
-          "links": links, "evidence": evidence}
+          "links": links, "evidence": evidence}, ended
 
 
 def all_tracks(store: core.Store) -> list:
   """Every derived track of the store, read on each call and never written (spec sections 4.1 and 4.2): one per
-  handoff, `h:<handoff id>`; a `HandoffError` when `load` raises one."""
+  handoff, `h:<handoff id>`, and one per filed unit, `u:<handoff id>/<U>`; a `HandoffError` when `load` raises one."""
   origins = load(store)["origins"]
-  return [handoff_track(store, row, origins) for row in core.handoffs(store.root) if row.get("id")]
+  return [t for row in core.handoffs(store.root) if row.get("id") for t in handoff_tracks(store, row, origins)]
 
 
 def save(store: core.Store, data: dict) -> None:
