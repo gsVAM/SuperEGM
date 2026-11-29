@@ -34,6 +34,15 @@ def rows_of(s, hid):
   return [i for i in inbox_items(s, [s.handoff_id]) if i["subject"] == "U01"]
 
 
+def skill_text(name):
+  return (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+
+
+def test_inbox_skill_describes_the_redesign_row():
+  row = next(l for l in skill_text("inbox").splitlines() if l.startswith("- `redesign`"))
+  assert "until the unit's track has a child" in row and "superegm track origin <new track> u:<handoff>/<U>" in row
+
+
 @pytest.mark.parametrize("tracks, shown", [
   (None, True), ("T1 origin u:H/U01", False), ("T1 origin u:H/U02", True), ("T1 origin h:H", True),
   ("origins {h:H2: u:H/U01}, H2 a second handoff", False), ("tracks.json holding `{`", True),
