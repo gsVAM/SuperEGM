@@ -55,6 +55,12 @@ def test_using_superegm_checks_tracks_first():
                                  "`done` or `dropped`", "evidence", "`.superegm/config.json`"))
 
 
+def test_brainstorming_checks_tracks_first():
+  para = find_paragraph("brainstorming")
+  assert para.startswith("In a repository with `.superegm/config.json`")
+  assert all(n in para for n in ("superegm track find", "`done` or `dropped`", "evidence", "`.superegm/config.json`"))
+
+
 @pytest.mark.parametrize("tracks, shown", [
   (None, True), ("T1 origin u:H/U01", False), ("T1 origin u:H/U02", True), ("T1 origin h:H", True),
   ("origins {h:H2: u:H/U01}, H2 a second handoff", False), ("tracks.json holding `{`", True),
