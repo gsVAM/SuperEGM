@@ -131,6 +131,34 @@ def test_todo_candidates(world, path, line, age_days, candidate, issues, tracks)
   assert [(c["file"], c["line"], c["evidence"]["blame"]) for c in dirty] == [(c["file"], c["line"], c["evidence"]["blame"]) for c in found]
 
 
+def test_todo_tracks_by_link(world):
+  # a TODO naming #12 and U104 lists the tracks linking issue:#12 or unit:U104, never one whose title merely holds the word 12 or U104
+  card = sweep_world(world)
+  fake_issues(world, {"o/r#12": "CLOSED"})
+  write_tracks(world, [owned_track("T1", "drop the shim", "done", ["issue:#12"]),
+                       owned_track("T2", "later work", "in progress", ["unit:U104"]),
+                       owned_track("T3", "fix 12 more things", "not started", []),
+                       owned_track("T4", "U104 notes", "not started", [])])
+  commit(world, {"src/a.py": "# TODO(#12) U104 left this\n"}, 3)
+  result = run(world, "sweep", "candidates", "--runcard", card)
+  found = [c for c in sweep_data(world, result)["candidates"] if c["source"] == "todo"]
+  assert [t["id"] for t in found[0]["evidence"]["tracks"]] == ["T1", "T2"]
+
+
+def test_candidates_survive_bytes(world):
+  # a TODO line that is not UTF-8 and a binary file under docs/specs/ are kept, the run exiting 0
+  card = sweep_world(world)
+  (world.repo / "src").mkdir()
+  (world.repo / "src/b.py").write_bytes(b"# TODO caf\xe9 tidy\n")
+  (world.repo / "docs/specs").mkdir(parents=True)
+  (world.repo / "docs/specs/x.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\xff\xfe")
+  commit(world, {}, 200)
+  result = run(world, "sweep", "candidates", "--runcard", card)
+  assert result.code == 0, result.err
+  found = sweep_data(world, result)["candidates"]
+  assert [(c["source"], c["file"]) for c in found if c["file"] in ("src/b.py", "docs/specs/x.png")] == [("spec", "docs/specs/x.png"), ("todo", "src/b.py")]
+
+
 APPROVALS = {  # the approval history of docs/specs/x.md, as `approvals/x.json` holds it
     "none": None,
     "approved": [("H", None)],
