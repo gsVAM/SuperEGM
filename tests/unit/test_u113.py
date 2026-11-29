@@ -132,6 +132,12 @@ def origin_in(world, tid):
     ([("u:H/U1", "T1")], ("h:H", "u:H/U1"), True),
 ])
 def test_track_origin_refuses_a_cycle(world, before, edge, ok):
+  # H is a handoff of the store, U1 filed in it and R1 an open respec of it: the derived ids hold once a reader of the store checks them
+  (world.artifacts / "handoffs").mkdir()
+  (world.artifacts / "handoffs/H.json").write_text(json.dumps({"id": "H", "spec": str(world.spec), "opened_at": "2026-11-03T00:00:00Z", "closed_at": None}), encoding="utf-8")
+  (world.artifacts / "H/respec").mkdir(parents=True)
+  (world.artifacts / "H/state.json").write_text(json.dumps({"handoff_id": "H", "units": {"U1": {"number": 5}}}), encoding="utf-8")
+  (world.artifacts / "H/respec/R1.open.json").write_text(json.dumps({"id": "R1", "unit": None, "review": "plan-U1-c1", "finding": "f1", "at": "2026-11-03T00:00:00Z"}), encoding="utf-8")
   card = world.open_card("track", "store")
   path = world.artifacts / "tracks/tracks.json"
   for _ in range(3):
