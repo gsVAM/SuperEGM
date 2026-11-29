@@ -79,8 +79,19 @@ class Reader:
     seconds = int(found.group(2))
     return seconds, {"date": time.strftime("%Y-%m-%d", time.gmtime(seconds)), "commit": found.group(1)[:7]}
 
+  def text(self, rel: str) -> str:
+    return git(self.root, ["cat-file", "blob", f"HEAD:{rel}"])
+
   def first_line(self, rel: str) -> str:
-    return git(self.root, ["cat-file", "blob", f"HEAD:{rel}"]).split("\n", 1)[0]
+    return self.text(rel).split("\n", 1)[0]
+
+  def names(self) -> set:
+    """Every file and directory tracked at `HEAD`, repository-relative."""
+    found = set()
+    for rel in self.tracked():
+      parts = rel.split("/")
+      found.update("/".join(parts[:i]) for i in range(1, len(parts) + 1))
+    return found
 
   def blame(self, rel: str, line: int):
     """`(seconds, {"date", "commit"})` of `rel`'s line at `HEAD`, from its author time; None when git gives none."""
@@ -175,6 +186,49 @@ def spec_candidates(reader: Reader, st: core.Store, tracks: list) -> list:
   return found
 
 
+RULES_NAMES = ("claude.md", "agents.md", "gemini.md")  # at any depth, without regard to case
+
+
+def rules_files(reader: Reader) -> list:
+  """The rules files tracked at `HEAD`, in path order: every `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` at any depth, any
+  case; every `.claude/**/*.md`; and the files of the `instructions` committed at `HEAD` (a `dir` entry's `*.md`)."""
+  from superegm import instructions  # at call time, as the helper's modules import their peers' readers
+  wanted = set()
+  for item in instructions.head_list(reader.root):
+    if "file" in item:
+      wanted.add(item["file"])
+    else:
+      wanted.update(f for f in reader.tracked() if f.startswith(item["dir"].rstrip("/") + "/") and f.endswith(".md"))
+  return [f for f in reader.tracked()
+          if f.rsplit("/", 1)[-1].lower() in RULES_NAMES or (f.startswith(".claude/") and f.endswith(".md")) or f in wanted]
+
+
+def span_path(span: str):
+  """The path a backticked span is checked as, or None when it is not path-shaped."""
+  return span if "/" in span else None
+
+
+def rules_candidates(reader: Reader) -> list:
+  """`(seconds, candidate)` of every rules-file line holding a backticked path-shaped span that names nothing tracked at
+  `HEAD`; its evidence's `spans` says, for each path-shaped span of the line, whether it names something tracked."""
+  names, found = reader.names(), []
+  for rel in rules_files(reader):
+    for number, text in enumerate(reader.text(rel).split("\n"), 1):
+      spans = {}
+      for match in core.SPAN_RE.finditer(text):
+        path = span_path(match.group(2))
+        if path is not None:
+          spans[path] = path.rstrip("/") in names
+      if not spans or all(spans.values()):
+        continue
+      blamed = reader.blame(rel, number)
+      if blamed is None:
+        continue
+      found.append((blamed[0], {"source": "rules", "file": rel, "line": number, "text": text,
+                                "evidence": evidence(reader, rel, blamed[1], spans=spans)}))
+  return found
+
+
 def next_id(st: core.Store) -> str:
   """`<YYYYMMDD>-<n>`: today's date and one more than the highest `n` of today's sweep files."""
   day = today().replace("-", "")
@@ -190,7 +244,7 @@ def candidates(st: core.Store, args) -> int:
   root = core.git_toplevel(Path.cwd())
   reader = Reader(root, (st.config or {}).get("repo"))
   tracks = track.all_tracks(st)
-  found = todo_candidates(reader, tracks) + spec_candidates(reader, st, tracks)
+  found = todo_candidates(reader, tracks) + spec_candidates(reader, st, tracks) + rules_candidates(reader)
   found.sort(key=lambda pair: (pair[0], pair[1]["file"], pair[1]["line"]))
   kept = [{"id": f"c{n}", **c} for n, (_, c) in enumerate(found[:args.max], 1)]
   sid = next_id(st)
