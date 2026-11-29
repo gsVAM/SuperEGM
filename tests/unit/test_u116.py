@@ -5,10 +5,87 @@
 `superegm sweep candidates` writing `sweep/<sweep id>.json` from the TODO, spec and rules-file sources read at `HEAD`, and
 `superegm sweep record` storing one batch's checked answers and rewriting `sweep/<sweep id>.md`."""
 
+import calendar
+import json
+import os
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+
 import pytest
 
 import superegm
+from conftest import set_config
 from superegm import sweep
+
+TODAY = calendar.timegm((2026, 11, 25, 12, 0, 0))  # 2026-11-25, noon UTC
+DAY = 86400
+
+
+def run(world, *argv):
+  """`superegm <argv>` as written: its exit code, stdout and stderr."""
+  try:
+    code = world.main([str(a) for a in argv])
+  except SystemExit as stop:
+    code = stop.code
+  captured = world.capsys.readouterr()
+  return SimpleNamespace(code=code, out=captured.out, err=captured.err)
+
+
+def git(world, *args, env=None):
+  done = subprocess.run(["git", *args], cwd=str(world.repo), capture_output=True, text=True,
+                        env={**os.environ, **(env or {})}, check=True)
+  return done.stdout
+
+
+def commit(world, files: dict, age_days: float, message="change"):
+  """Write `files` (path: text) and commit them dated `age_days` before TODAY; the commit's full sha."""
+  for rel, text in files.items():
+    path = world.repo / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+  stamp = f"@{int(TODAY - age_days * DAY)} +0000"
+  git(world, "add", "-A")
+  git(world, "commit", "-qm", message, env={"GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp})
+  return git(world, "rev-parse", "HEAD").strip()
+
+
+def sweep_world(world, repo="o/r"):
+  """The world at TODAY with `config.repo` `repo`, committed long ago, and an open sweep card on the store."""
+  world.clock = TODAY
+  set_config(world, repo=repo)
+  git(world, "remote", "set-url", "origin", f"https://github.com/{repo}.git")
+  commit(world, {}, 400, "config")
+  return world.open_card("sweep", "store")
+
+
+def sweep_data(world, result):
+  """The `.json` the run's first line names."""
+  sid = result.out.splitlines()[0].strip()
+  return json.loads((world.artifacts / "sweep" / f"{sid}.json").read_text(encoding="utf-8"))
+
+
+def fake_issues(world, states: dict):
+  """`gh issue view <n> -R <repo> --json state` from `states` (`<repo>#<n>`: state); any other issue fails to read."""
+  def issue(args, cwd, token=None):
+    if args[1] != "view":
+      return 1, "", f"unexpected: {args}"
+    key = f"{args[args.index('-R') + 1]}#{args[2]}"
+    if key in states:
+      return 0, json.dumps({"state": states[key]}), ""
+    return 1, "", "GraphQL: Could not resolve to an issue or pull request (HTTP 404)"
+  world.gh.extend("issue", issue)
+
+
+def write_tracks(world, tracks: list):
+  path = world.artifacts / "tracks/tracks.json"
+  path.parent.mkdir(parents=True, exist_ok=True)
+  path.write_text(json.dumps({"tracks": tracks, "origins": {}}), encoding="utf-8")
+
+
+def owned_track(tid, title, status, links):
+  return {"id": tid, "title": title, "kind": "fix", "status": status, "origin": None, "links": links,
+          "evidence": "owner: x" if status in ("done", "dropped") else None}
 
 
 def test_sweep_store_kind(world):
@@ -19,3 +96,36 @@ def test_sweep_store_kind(world):
   assert store.path("sweep", "20261125-1") == artifacts / "sweep/20261125-1.json"
   assert store.path("sweep", "20261125-1.md") == artifacts / "sweep/20261125-1.md"
   assert store.kind_of(artifacts / "sweep/20261125-1.md") == store.kind_of(artifacts / "sweep/20261125-1.json") == "sweep"
+
+
+@pytest.mark.parametrize("path, line, age_days, candidate, issues, tracks", [
+    ("src/a.py", "# TODO(#12): drop the shim", 3, True, {"#12": "CLOSED"}, [{"id": "T1", "status": "done"}]),
+    ("src/a.py", "# FIXME see https://github.com/o/r/issues/12", 3, True, {"#12": "CLOSED"}, [{"id": "T1", "status": "done"}]),
+    ("src/a.py", "# TODO see https://github.com/x/lib/issues/12", 3, True, {"x/lib#12": "OPEN"}, []),
+    ("src/a.py", "# TODO(#13): gh cannot read it", 3, True, {"#13": "unreadable"}, []),
+    ("src/a.py", "# XXX U104 left this", 3, True, {}, [{"id": "T2", "status": "in progress"}]),
+    ("src/a.py", "# TODO tidy this", 91, True, {}, []),
+    ("src/a.py", "# TODO tidy this", 89, False, None, None),
+    ("src/a.py", "# todo tidy this", 200, False, None, None),
+    ("src/a.py", "# TODOs tidy this", 200, False, None, None),
+    ("src/a.py", "# XXXX tidy this", 200, False, None, None),
+    ("pkg/tests/t.py", "# TODO tidy this", 200, True, {}, []),
+    ("docs/specs/x.md", "TODO(#12) here", 200, False, None, None),
+    ("tests/test_a.py", "# TODO(#12)", 200, False, None, None),
+])
+def test_todo_candidates(world, path, line, age_days, candidate, issues, tracks):
+  # today 2026-11-25, config.repo o/r; #12 reads CLOSED, x/lib#12 OPEN, #13 fails to read; owned T1 links issue:#12 (done), T2 unit:U104 (in progress); run: `superegm sweep candidates --runcard <sweep card on store>`; found: its `todo` candidates; dirty: the same run after an uncommitted line inserted above the TODO and an uncommitted `# TODO new` line
+  card = sweep_world(world)
+  fake_issues(world, {"o/r#12": "CLOSED", "x/lib#12": "OPEN"})
+  write_tracks(world, [owned_track("T1", "drop the shim", "done", ["issue:#12"]),
+                       owned_track("T2", "later work", "in progress", ["unit:U104"])])
+  commit(world, {path: line + "\n"}, age_days)
+  result = run(world, "sweep", "candidates", "--runcard", card)
+  found = [c for c in sweep_data(world, result)["candidates"] if c["source"] == "todo"]
+  (world.repo / path).write_text("x = 1\n" + line + "\n# TODO new\n", encoding="utf-8")
+  again = run(world, "sweep", "candidates", "--runcard", card)
+  dirty = [c for c in sweep_data(world, again)["candidates"] if c["source"] == "todo"]
+  assert result.code == 0 and bool(found) is candidate
+  assert not candidate or (found[0]["file"], found[0]["line"], found[0]["text"].strip()) == (path, 1, line)
+  assert not candidate or (found[0]["evidence"]["issues"], found[0]["evidence"]["tracks"]) == (issues, tracks)
+  assert [(c["file"], c["line"], c["evidence"]["blame"]) for c in dirty] == [(c["file"], c["line"], c["evidence"]["blame"]) for c in found]
