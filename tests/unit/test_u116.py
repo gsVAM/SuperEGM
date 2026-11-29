@@ -223,6 +223,7 @@ def test_rules_instructions_spelling(world, entry):
     ("src/<name>.py", False), ("src/*.py", False), ("src/{a,b}.py", False), ("src/a>b", False),
     ("README.md", False), ("gsVAM/superegm", False), ("~/src/gone.py", False), ("/src/gone.py", False),
     ("https://github.com/o/r/blob/main/src/gone.py", False), ("refs/heads/main", False), ("origin/main", False),
+    ("src/./a.py", False), ("src/../src/a.py", False), ("src/../src/gone.py", True),
 ])
 def test_rules_span(world, span, candidate):
   # tracked: README.md, src/a.py, tests/test_a.py, docs/specs/x.md; CLAUDE.md holds "See `<span>`."; found: the `rules` candidates
@@ -233,6 +234,20 @@ def test_rules_span(world, span, candidate):
   found = [c for c in sweep_data(world, result)["candidates"] if c["source"] == "rules"]
   assert bool(found) is candidate
   assert not candidate or False in found[0]["evidence"]["spans"].values()  # the span names nothing tracked
+
+
+def test_line_evidence_whole(world):
+  # a rules line naming an issue and a unit carries their states and tracks; a TODO line holding a path-shaped span says whether it exists
+  card = sweep_world(world)
+  fake_issues(world, {"o/r#12": "CLOSED"})
+  write_tracks(world, [owned_track("T1", "drop the shim", "done", ["issue:#12"]),
+                       owned_track("T2", "later work", "in progress", ["unit:U104"])])
+  commit(world, {"src/a.py": "# TODO drop `src/gone.py` and `src/a.py`\n",
+                 "CLAUDE.md": "See `src/gone.py` until #12 / U104 is completed.\n"}, 200)
+  result = run(world, "sweep", "candidates", "--runcard", card)
+  by_source = {c["source"]: c["evidence"] for c in sweep_data(world, result)["candidates"]}
+  assert by_source["rules"]["issues"] == {"#12": "CLOSED"} and [t["id"] for t in by_source["rules"]["tracks"]] == ["T1", "T2"]
+  assert by_source["todo"]["spans"] == {"src/gone.py": False, "src/a.py": True}
 
 
 def test_candidates_file_and_order(world):
