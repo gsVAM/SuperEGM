@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: U113's owned tracks and the `track` subcommand (1.3 design sections 4.1 and 4.3).
-# Modified by SuperEGM (gsVAM), 2026: U114's derived tracks, `all_tracks` (1.3 design sections 4.1 and 4.2).
+# Added by SuperEGM (gsVAM), 2026: U113's owned tracks and the `track` subcommand (1.3 design sections 4.1 and 4.3); U114's
+# derived tracks, `all_tracks`, in `list`, `show` and `find`, refused by `set` (1.3 design sections 4.1 and 4.2).
 
 """superegm track add|set|link|origin|show|list|find: the owned tracks `T<n>` of the store, kept in
 `<artifacts_dir>/tracks/tracks.json` (spec sections 4.1 and 4.3). A writing form (add, set, link, origin) holds an
