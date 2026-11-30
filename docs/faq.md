@@ -1,6 +1,6 @@
 # FAQ
 
-<!-- Modified by SuperEGM (gsVAM), 2026: EGM's philosophy questions replaced by SuperEGM's: modes, the builder account, the judges, what stays human; 1.2's driver, rulings by comment, outside reviews and acceptance below the cap; the 1.2.1 instructions, chain, inbox and review.rounds answers (U50). -->
+<!-- Modified by SuperEGM (gsVAM), 2026: EGM's philosophy questions replaced by SuperEGM's: modes, the builder account, the judges, what stays human; 1.2's driver, rulings by comment, outside reviews and acceptance below the cap; the 1.2.1 instructions, chain, inbox and review.rounds answers (U50); a head review's cap is one more round or stop, never accept (U118, #255 astra-5-3, 1.3 design section 7). -->
 
 #### Q: What does the owner actually do?
 
@@ -46,7 +46,9 @@ The empty builder profile (no plugins, no `CLAUDE.md`) keeps it that way.
 #### Q: What if a review never converges?
 
 **A**: Change the thing, not the round. A review at its cap (`review.rounds`, default 3, stored when the review opens) pauses for a ruling:
-one bounded round more (once), accept the remainder, or stop. Two rounds that regress on the same
+one bounded round more (once), accept the remainder, or stop. On a pull request head the choice is one
+more round or stop, never accept: a head you would accept is accepted below the cap (see the
+accept question further down), as its decision point 5. Two rounds that regress on the same
 area mean the capability should be deleted, the contract narrowed or the surface shrunk.
 
 #### Q: Should I open big pull requests?

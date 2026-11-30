@@ -2,7 +2,7 @@
 # Added by SuperEGM (gsVAM), 2026: U11's tests: `judges question`, the leavemealone routing, `close`, the
 # integrate skill, the docs, the README and the removed-mechanism sweep; the `blocked-launch` and `blocked-closed`
 # forms read the pending point-3 decision (U31); `close` closes a merged unit's open issue and the tracking issue, `--note` (U32).
-# Modified by SuperEGM (gsVAM), 2026: a head's recorded sha is a full 40-hex commit sha (U101's recovering a round, 1.3 design section 3.4).
+# Modified by SuperEGM (gsVAM), 2026: a head's recorded sha is a full 40-hex commit sha (U101's recovering a round, 1.3 design section 3.4); U118's doc tests: the README's 1.3 rebase, the 1.3 facts, the #255 rows, the docs the 1.3 siblings defer, the data notices' `# Amendments`, the config reference and the head cap, read from each document's body and not its provenance comment (1.3 design section 7).
 
 """U11: leavemealone routing and finish (design sections 12, 13.2 and 15)."""
 
@@ -479,3 +479,78 @@ def test_the_point_one_redesign_waits_for_the_verdict_and_the_by_hand_ruling_is_
   assert "held until the verdict" in panel and "the first question converged on `redesign`" in panel
   assert "ruled by hand with `--posted`" in (ROOT / "skills/wave/references/decision_points.md").read_text(encoding="utf-8")
   assert "the `Spec:` range" in (ROOT / "skills/brainstorming/SKILL.md").read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------- U118: the 1.3 docs and README (1.3 design section 7)
+
+def visible(path):
+  """A document's text with its HTML comments (the provenance notices) left out, whitespace folded: a notice
+  quoting what a test looks for must not satisfy it."""
+  return " ".join(re.sub(r"<!--.*?-->", "", (ROOT / path).read_text(encoding="utf-8"), flags=re.DOTALL).split())
+
+
+def test_readme_carries_1_3_and_1_2_1():
+  # the draft's 1.3 sections and 1.2.1's eight subsections stand together, with the key table, the hygiene table, "Fixed in 1.3" and the owner's citation and figures; readme: README.md's text, whitespace folded, its provenance comments left out
+  readme = visible("README.md")
+  for s in ("## Lineage: every piece of work is a track", "## Staleness: the sweep", "Fixed in 1.3",
+            "### Three hygiene tools, three jobs",
+            "### Instructions and reference documents", "### Custom reviewers", "### The round cap", "### The chain and the inbox",
+            "### Answers in words", "### Medium triage", "### Post-mortem", "### Config keys added in 1.2.1",
+            "| `builder.precheck_attempts` | `3` |", "developers.googleblog.com/agent-distraction", "13%", "94%", "83%",
+            "70% more steps, 77% more tokens and 105% more wait time", "more than 95%"):
+    assert s in readme, s
+
+
+def test_readme_matches_what_1_3_ships():
+  # the sweep reads TODOs, specs and rules files; tracks have the spec's kinds, no wave track, and a closed handoff's evidence; the bot-commit count is N twice; a builder stalls after 60 minutes; a head's proceed names its head
+  readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+  for absent in ("TODOs, plans", "plans and specs", "for 30 minutes", "A release, a wave,", '"Wave ', "with the merged pull requests as evidence",
+                 "A `**Ruling:** proceed — <reason>` ends any review"):
+    assert absent not in readme, absent
+  assert "TODOs, specs and rules files" in readme and "`closed <YYYY-MM-DD>; <k> units landed, <m> not`" in readme
+  assert "`release`, `handoff`, `unit`, `respec`, `fix`, `feature`, `redesign` or `other`" in readme
+  assert readme.count("1.3 was cut, N ") == 2 and "no new commit for 60 minutes" in readme
+  assert "`**Ruling:** proceed <sha7> — <reason>`" in readme
+
+
+def test_readme_fixes_255_rows():
+  # #255 astra-5-1, astra-5-2, change-review-5-2 and codebase-details-5-1, and L4's --admin merge of the plan PR
+  readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+  assert "keep units off each other" not in readme and "a code dependency needs an explicit blocker" in readme
+  assert "the live `config.mode`" in readme and "turns escalation off for later rounds" in readme
+  assert "accepting a head" not in readme and "a head's decision point 5" in readme and "--admin" in readme
+
+
+@pytest.mark.parametrize("path, needles", [
+    ("README.md", ("/superegm:retro", "/superegm:sweep", "superegm track", "superegm-push", "`managed:`",
+                   "`**Note:**`", "`# Owner notes`", "an edited comment is left out")),
+    ("docs/claude.md", ("/superegm:retro", "/superegm:sweep", "superegm track", "`superegm:sweeper`",
+                        "`Bash(<bin>/superegm-push:*)`", "`managed:`")),
+])
+def test_docs_name_what_1_3_adds(path, needles):
+  # both documents cover the retro, the sweep, tracks, the builder's push script and doctor's managed: line; README.md names the owner's **Note:** form and the edited-comment rule; docs/claude.md names the sweeper adapter and the push entry; text: the file's text
+  text = visible(path)  # the body, not the provenance comment that names some of the same things
+  assert all(n in text for n in needles), [n for n in needles if n not in text]
+
+
+@pytest.mark.parametrize("path", ["docs/privacy.md", "resources/astra_lane.md"])
+def test_data_notices_list_amendments(path):
+  # L36: the brief's `# Amendments` section leaves the machine through the Astra lane, before `# Prior round`, and both data notices list it; text: the file's text
+  text = visible(path)  # the body: the provenance comment at the top names `# Amendments` and `# Prior round` too
+  assert "# Amendments" in text and text.index("# Amendments") < text.index("# Prior round")
+
+
+def test_handoff_config_matches_1_3():
+  # the stall default 60 in the example and the table; the mode row's 1.2.0 fallback (#255 astra-5-2); the escalation row's exclusions (#255 change-review-5-1); text, rows: handoff_config.md and its table rows by key
+  text = (ROOT / "skills/plan/references/handoff_config.md").read_text(encoding="utf-8")
+  rows = {m.group(1): m.group(0) for m in re.finditer(r"^\| `([^`]+)` \|.*$", text, re.MULTILINE)}
+  assert '"stall_minutes": 60' in text and rows["builder.stall_minutes"].startswith("| `builder.stall_minutes` | `60` |")
+  assert "1.2.0" in rows["mode"] and "`config.mode`" in rows["mode"]
+  assert all(s in rows["builder.escalate_after"] for s in ("merge rounds", "not-run", "owner", "proceed", "ruling"))
+
+
+@pytest.mark.parametrize("path", ["docs/faq.md", "resources/review_panels.md"])
+def test_head_cap_never_offers_accept(path):
+  # #255 astra-5-3: at a head review's cap the choice is one more round or stop, never accept; text: the file's text, whitespace folded
+  text = visible(path)  # the body: the provenance comment at the top names the rule too
+  assert "never accept" in text

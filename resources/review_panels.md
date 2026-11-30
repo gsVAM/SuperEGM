@@ -2,7 +2,7 @@
 Added by the elephant-goldfish-model Astra fork (gsVAM), 2026: panel presets,
 routing table, run card and configuration. Not part of google/elephant-goldfish-model.
 Modified by SuperEGM (gsVAM), 2026: section 7's convergence rule and cap live in
-skills/review-spec/references/review_loop.md; the second clean round for document reviews is gone; the head review's panel row (U17); the external reviewer id of `review ingest` (U21); the foreman's own gate findings (U25); section 6 points at review_loop.md's one model and effort rule (U28); section 7's cap is `review.rounds` (U50). -->
+skills/review-spec/references/review_loop.md; the second clean round for document reviews is gone; the head review's panel row (U17); the external reviewer id of `review ingest` (U21); the foreman's own gate findings (U25); section 6 points at review_loop.md's one model and effort rule (U28); section 7's cap is `review.rounds` (U50); section 7's head cap is one more round or stop, never accept (U118, #255 astra-5-3, 1.3 design section 7). -->
 
 # Review panels, run card and configuration
 
@@ -273,7 +273,9 @@ round.
 **The cap is `review.rounds`** (an integer 1–10, default 3; a spec's `Rounds:`
 line, frozen at approval, caps the handoff's plan, head and integrate reviews; with no such line the live value at approval is frozen instead, so a later change of the key does not reach the handoff; a spec's own review runs under the live value, and a respec cycle opens with 2). At the last round, stop and put the choice to the user
 in one line with the trend and the open findings: continue, accept the
-remainder, or stop. Never start another round without their answer. The cap is a
+remainder, or stop; at a head review's cap the choice is one more round or
+stop, never accept (a head's acceptance is decision point 5, below the cap).
+Never start another round without their answer. The cap is a
 cost guard, not a quality bar: converging at round 2 is the normal case. The
 rule itself, the cap and the stall predicate are implemented once, in the
 helper's `superegm review status`, and written out in
