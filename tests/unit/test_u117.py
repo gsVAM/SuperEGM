@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: U117's tests, 1.3 design section 5.1: the sweep skill; the round-2 needles on the hook-free worktree, the scratch folder, the isolation value and a failed dispatch (1.3 design sections 5.1 and 5.2).
+# Added by SuperEGM (gsVAM), 2026: U117's tests, 1.3 design section 5.1: the sweep skill; the round-2 needles on the hook-free worktree, the scratch folder, the isolation value and a failed dispatch (1.3 design sections 5.1 and 5.2); the round-3 needles on the hook-free removal, the one retry rule and the report's counts (1.3 design sections 5.2 and 5.3).
 
 """U117: the `/superegm:sweep` skill: typed only, the helper calls it drives, and that it changes nothing."""
 
@@ -21,9 +21,13 @@ def text(path):
     "once more", "drops the lines the refusal names and records the rest again", "until `sweep record` accepts", "names no answer line",
     "delete the TODO", "update the line", "mark the spec abandoned", "unsure", "still true", "unanswered",
     "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_KEY_1=core.fsmonitor",  # the worktree is added hook-free
-    "mktemp -d", "absolute path",  # a scratch folder of its own per sweep, named by its resolved path
+    "mktemp -d", "never `${TMPDIR:-/tmp}` itself",  # a scratch folder of its own per sweep, named by its resolved path
     "exposed:no saw: line",  # the isolation of a reply with no saw: text, a value `sweep record` accepts
     "a sweeper dispatch that fails",  # dispatched once more, then its batch is left unanswered
+    "GIT_CONFIG_VALUE_1=false git worktree remove",  # the worktree is removed hook-free too
+    "at most twice", "for any cause, the batch is settled with the reply in hand",  # one retry rule per batch
+    "every candidate with no entry in `answers`",  # the unanswered count covers every cause
+    "when no `sweep record` ran",  # no report path named for a sweep that recorded nothing
 ])
 def test_sweep_skill_drives_the_helper(needle):
   # the card on store, candidates with the owner's --max, the dispatch count asked once (declined: nothing dispatched, no worktree
