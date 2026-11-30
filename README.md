@@ -1,6 +1,6 @@
 # SuperEGM
 
-<!-- Modified by SuperEGM (gsVAM), 2026: U01's skeleton filled in by U11; U11's README restructured for the public with diagrams; the 1.2 docs sweep (U29); the 1.2.0 release README: what's new, install from GitHub and why, the setup map, the documentation table.; the inaugural public README (1.2): the pitch, the story, the feature tour, the compact review figure; the Licence paragraph names the restored brainstorming files (U83); the 1.2.1 workflow order, key tables and subsections (U50); the 1.3 release README: the owner's release/1.3 draft rebased onto 1.2.1's sections, tracks and lineage, the sweep, memory and context, the engineering practices, human and agent work kept apart, the view for engineering leaders, what it is not, "Fixed in 1.3" (U118, 1.3 design section 7); the first public README: a description of what it is and how to set it up, the release history, what's-new and fixed-in sections and every version note removed; a quick start. -->
+<!-- Modified by SuperEGM (gsVAM), 2026: U01's skeleton filled in by U11; U11's README restructured for the public with diagrams; the 1.2 docs sweep (U29); the 1.2.0 release README: what's new, install from GitHub and why, the setup map, the documentation table.; the inaugural public README (1.2): the pitch, the story, the feature tour, the compact review figure; the Licence paragraph names the restored brainstorming files (U83); the 1.2.1 workflow order, key tables and subsections (U50); the 1.3 release README: the owner's release/1.3 draft rebased onto 1.2.1's sections, tracks and lineage, the sweep, memory and context, the engineering practices, human and agent work kept apart, the view for engineering leaders, what it is not, "Fixed in 1.3" (U118, 1.3 design section 7); the first public README: a description of what it is and how to set it up, the release history, what's-new and fixed-in sections and every version note removed; a quick start; configuration. -->
 
 <p align="center"><img src="docs/assets/logo.png" width="420" alt="SuperEGM: a caped elephant and a masked goldfish"></p>
 
@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/licence-Apache--2.0%20%2B%20MIT-blue" alt="Licence: Apache-2.0 and MIT">
 </p>
 
-<p align="center"><a href="#quick-start">Quick start</a> · <a href="#why-it-exists">Why</a> · <a href="#memory-and-context-the-elephant-and-the-goldfish">Memory</a> · <a href="#what-it-feels-like">What it feels like</a> · <a href="#engineering-practices-enforced-not-suggested">Practices</a> · <a href="#human-work-and-agent-work-kept-apart">Agent identity</a> · <a href="#lineage-every-piece-of-work-is-a-track">Tracks</a> · <a href="#staleness-the-sweep">Sweep</a> · <a href="#for-engineering-leaders">For leaders</a> · <a href="#install">Install</a> · <a href="#before-the-first-run">Setup</a> · <a href="#documentation">Docs</a></p>
+<p align="center"><a href="#quick-start">Quick start</a> · <a href="#why-it-exists">Why</a> · <a href="#memory-and-context-the-elephant-and-the-goldfish">Memory</a> · <a href="#what-it-feels-like">What it feels like</a> · <a href="#engineering-practices-enforced-not-suggested">Practices</a> · <a href="#human-work-and-agent-work-kept-apart">Agent identity</a> · <a href="#lineage-every-piece-of-work-is-a-track">Tracks</a> · <a href="#staleness-the-sweep">Sweep</a> · <a href="#for-engineering-leaders">For leaders</a> · <a href="#install">Install</a> · <a href="#before-the-first-run">Setup</a> · <a href="#configuration">Config</a> · <a href="#documentation">Docs</a></p>
 
 SuperEGM turns Claude Code into a small, disciplined software team that works in your GitHub repository. You describe an idea. A team of agents brainstorms it with you. Reviewers who have never seen your conversation pick the design apart until it holds. The approved design becomes one GitHub issue per unit of work, and fresh builders work those issues in parallel: test first, each on its own branch, each opening its own pull request under the team's own GitHub identity, never yours. Every pull request is reviewed again, against the design and against CI, before it reaches you.
 
@@ -552,6 +552,57 @@ Six things need a human once, before the first wave, and three more as you need 
 `superegm builder-setup [--mcp <name>]... [--allow <prefix>]...` does the profile settings of step 2, copies each named MCP server into `builder.mcp` with `mcp__<name>__*` in `builder.allowed_tools`, and adds `Bash(<prefix>:*)` for each `--allow`; it ends by asking you to run `superegm doctor --probe`.
 
 Then run `superegm doctor` before the first wave: one line per prerequisite, `ok` or the refusal `launch` would give, and no run card. `superegm doctor --probe` also runs one headless session shaped like a builder launch (a model call) and prints `probe:` lines for each MCP server's status, each tool call and each permission denial, so a missing MCP login or allow-list entry shows before a builder hits it.
+
+## Configuration
+
+Everything SuperEGM needs to know about a repository lives in one file, `.superegm/config.json`, at the repository root and committed with your code, so every session and every builder reads the same rules.
+
+**You do not write it from scratch.** The first typed skill runs `superegm init` when the file is missing: it writes the file with every key at its default, fills in `repo`, `base`, `artifacts_dir` and `owners` from your checkout and your `gh` login, and prints the by-hand setup steps. Then you edit the few keys your project needs. An unknown key is refused rather than ignored, so a typo shows up at once.
+
+**The keys most projects change.** An excerpt, not a whole file; every other key keeps its default:
+
+```json
+{
+  "owners": ["your-login"],
+  "mode": "normal",
+  "max_in_flight": 5,
+  "builder": {
+    "profile_dir": "~/.superegm/builder-profile",
+    "app": {"app_id": 123456, "slug": "my-builder", "private_key_env": "SUPEREGM_APP_KEY"},
+    "allowed_tools": ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git add:*)", "Bash(git commit:*)", "Bash(pytest:*)"],
+    "plugins": [],
+    "mcp": {}
+  },
+  "instructions": [
+    {"file": "CLAUDE.md", "to": ["builder", "foreman", "reviewers"]},
+    {"dir": "docs/reference", "to": ["builder", "reviewers"]}
+  ],
+  "review": {"rounds": 3},
+  "astra": {"enabled": false},
+  "driver": {"chain": false}
+}
+```
+
+| You want to | Set |
+| --- | --- |
+| Say who may merge | `owners`: the GitHub logins allowed to update the base branch; `owner_team` if a team's bypass is allowed |
+| Connect the builders' GitHub App | `builder.app`: its ID, its slug, and the name of the environment variable that holds the private key's path (never the key itself) |
+| Let builders run your test command, linters or tools | `builder.allowed_tools`, as Claude Code allow rules: `Bash(npm test:*)`, `Bash(make lint:*)`; plugins in `builder.plugins`, MCP servers in `builder.mcp` (`superegm builder-setup` copies them from your own setup) |
+| Give agents your rules files and reference docs | `instructions`: each file or folder, and which roles get it (`builder`, `foreman`, `reviewers`, `judges`) |
+| Choose models and effort | `builder.model` and `builder.effort` for ordinary units, `builder.tiers` for `difficult` and `easy` ones, `reviewers.model` and `reviewers.effort` for the review panels |
+| Change who reviews | `reviewers.spec`, `.plan`, `.head`, `.integrate`; add your own with a file in `.superegm/reviewers/` |
+| Run more or fewer builders at once | `max_in_flight` |
+| Cap review rounds | `review.rounds` (1 to 10; a spec can set its own with a `Rounds:` line) |
+| Let the judges rule instead of you | `mode`: `leavemealone` |
+| Add the second-vendor reviewer | `astra.enabled`: `true`, with claudex-loop installed and Codex logged in |
+| Let approved work move through the phases on its own | `driver.chain`: `true`, with the driver installed |
+| Keep words or names out of everything posted to GitHub | `banned_terms`: regular expressions checked against every issue, comment and review before it is written |
+
+**When a change takes effect.** Most keys are read each time a command runs. A few are frozen when a spec is approved, so that a build runs under the rules it was approved with: `mode`, the round cap, the `instructions` files (by their exact contents) and your custom reviewer files. A change to those reaches the next approved spec, not one already building. `driver.chain` is always read live.
+
+**Check it.** Run `superegm doctor` after any change: one line per prerequisite, `ok` or exactly what `launch` would refuse, plus the model and effort of every role. `superegm doctor --probe` also starts one builder-shaped session, so a missing tool permission or MCP login shows up before a real builder hits it.
+
+The full reference, with every key, its default and its rule, is [`skills/plan/references/handoff_config.md`](skills/plan/references/handoff_config.md).
 
 ## Your first project
 
