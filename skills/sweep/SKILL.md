@@ -62,9 +62,6 @@ one `superegm:sweeper` on `reviewers.model` at `reviewers.effort` (`.superegm/co
 The prompt names the worktree's path, the sweep file's path and the batch's candidate ids, as absolute paths, and nothing
 else. The batches may be dispatched together.
 
-Meet a sweeper dispatch that fails, times out or returns no answer line by dispatching that batch once more; if that
-fails too, the batch is left unrecorded, its candidates stay unanswered, and the sweep goes on with the other batches.
-
 A sweeper's reply is one line per candidate, `<candidate id> | stale|still true|unsure | <evidence>`, then a closing
 `saw:` line. For each reply:
 
@@ -77,19 +74,34 @@ A sweeper's reply is one line per candidate, `<candidate id> | stale|still true|
    --runcard '<card>'`.
 
 **A refusal.** `sweep record` refuses a whole batch for any bad line and records nothing, naming every bad line as
-`line <n>: …`.
+`line <n>: …`. A refusal that names no answer line (a run card or `--answers` refusal) ends the sweep: remove the
+worktree (Step 4), close the card (Step 6), show the refusal, and stop.
 
-- A refusal that names answer lines: dispatch that batch once more, with the same prompt, and record its reply the same
-  way. On a second refusal, the skill drops the lines the refusal names and records the rest again, until `sweep record`
-  accepts: write the answers file again without the lines the refusal names (by their line numbers in the file just
-  recorded) and run the same `sweep record`. Each dropped candidate stays unanswered.
-- A refusal that names no answer line (a run card or `--answers` refusal): the sweep ends. Remove the worktree (Step 4),
-  close the card (Step 6), show the refusal, and stop.
+**Once more.** Each batch is dispatched at most twice, so never more than one extra dispatch per batch beyond the count
+the owner agreed to. Dispatch it once more, with the same prompt, when its first dispatch is a sweeper dispatch that fails,
+times out or returns no answer line, or when `sweep record` refuses its first reply for answer lines it names. After that second
+dispatch, for any cause, the batch is settled with the reply in hand, and never dispatched again:
+
+- The second reply is recorded as above; when it is accepted, the batch is done.
+- The second reply is refused for answer lines it names: the skill drops the lines the refusal names and records the rest
+  again, until `sweep record` accepts: write the answers file again without the lines the refusal names (by their line
+  numbers in the file just recorded) and run the same `sweep record`.
+- The second dispatch fails, times out or returns no answer line: when the first reply was refused for answer lines, that
+  first reply is the one in hand: drop the lines its refusal named and record the rest the same way, until `sweep record`
+  accepts. When the first dispatch failed too, there is no reply in hand: the batch is left unrecorded, and the sweep goes
+  on with the other batches.
+
+Each dropped line's candidate, each candidate a reply left out and every candidate of an unrecorded batch stays
+unanswered.
 
 ## Step 4: remove the worktree
 
-When every batch is recorded or left unanswered, or the sweep ends: `git worktree remove '<scratch>/worktree'`. If that
-fails, say so and name the path for the owner.
+When every batch is settled, or the sweep ends, remove the worktree hook-free, as it was added, so that no fsmonitor or
+hook the repository configures runs during the removal:
+
+    GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false git worktree remove '<scratch>/worktree'
+
+If that fails, say so and name the path for the owner.
 
 ## Step 5: the report
 
@@ -100,10 +112,14 @@ Show the owner:
    source: for a TODO, delete the TODO or update the line when the work is half done; for a rules-file line, update the
    line; for a spec, mark the spec abandoned or file its approval.
 2. Then the `unsure` rows, with the sweeper's evidence, so the owner may look.
-3. The counts: `still true` rows are counted, not listed, and so are the candidates left unanswered by a refusal or a
-   dropped line; the isolation of each batch that was `exposed`, with what it saw.
+3. The counts: `still true` rows are counted, not listed, and so is every candidate with no entry in `answers`, whatever
+   left it unanswered (a dropped line, a candidate a reply left out, a batch left unrecorded), each such one named
+   `unanswered` in the count; the isolation of each batch that was `exposed`, with what it saw.
 
-The helper has also written `<artifacts_dir>/sweep/<sweep id>.md`, the same table; name its path.
+When at least one `sweep record` was accepted, the helper has also written `<artifacts_dir>/sweep/<sweep id>.md`, its own
+table of every candidate with its verdict (`unanswered` when it has none) and no suggested change; name its path. Name no
+such path when no `sweep record` ran or none was accepted: there is no such file then. Say instead that no batch was
+recorded, so nothing was checked, and that the sweep is not a clean one.
 
 ## Step 6: close the card
 
