@@ -2,7 +2,7 @@
 # Added by SuperEGM (gsVAM), 2026: U11's tests: `judges question`, the leavemealone routing, `close`, the
 # integrate skill, the docs, the README and the removed-mechanism sweep; the `blocked-launch` and `blocked-closed`
 # forms read the pending point-3 decision (U31); `close` closes a merged unit's open issue and the tracking issue, `--note` (U32).
-# Modified by SuperEGM (gsVAM), 2026: a head's recorded sha is a full 40-hex commit sha (U101's recovering a round, 1.3 design section 3.4); U118's doc tests: the README's 1.3 rebase, the 1.3 facts, the #255 rows, the docs the 1.3 siblings defer, the data notices' `# Amendments`, the config reference and the head cap (1.3 design section 7).
+# Modified by SuperEGM (gsVAM), 2026: a head's recorded sha is a full 40-hex commit sha (U101's recovering a round, 1.3 design section 3.4); U118's doc tests: the README's 1.3 rebase, the 1.3 facts, the #255 rows, the docs the 1.3 siblings defer, the data notices' `# Amendments`, the config reference and the head cap, read from each document's body and not its provenance comment (1.3 design section 7).
 
 """U11: leavemealone routing and finish (design sections 12, 13.2 and 15)."""
 
@@ -483,9 +483,15 @@ def test_the_point_one_redesign_waits_for_the_verdict_and_the_by_hand_ruling_is_
 
 # ---------------------------------------------------------------- U118: the 1.3 docs and README (1.3 design section 7)
 
+def visible(path):
+  """A document's text with its HTML comments (the provenance notices) left out, whitespace folded: a notice
+  quoting what a test looks for must not satisfy it."""
+  return " ".join(re.sub(r"<!--.*?-->", "", (ROOT / path).read_text(encoding="utf-8"), flags=re.DOTALL).split())
+
+
 def test_readme_carries_1_3_and_1_2_1():
-  # the draft's 1.3 sections and 1.2.1's eight subsections stand together, with the key table, the hygiene table, "Fixed in 1.3" and the owner's citation and figures; readme: README.md's text, whitespace folded
-  readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+  # the draft's 1.3 sections and 1.2.1's eight subsections stand together, with the key table, the hygiene table, "Fixed in 1.3" and the owner's citation and figures; readme: README.md's text, whitespace folded, its provenance comments left out
+  readme = visible("README.md")
   for s in ("## Lineage: every piece of work is a track", "## Staleness: the sweep", "Fixed in 1.3",
             "### Three hygiene tools, three jobs",
             "### Instructions and reference documents", "### Custom reviewers", "### The round cap", "### The chain and the inbox",
@@ -523,14 +529,14 @@ def test_readme_fixes_255_rows():
 ])
 def test_docs_name_what_1_3_adds(path, needles):
   # both documents cover the retro, the sweep, tracks, the builder's push script and doctor's managed: line; README.md names the owner's **Note:** form and the edited-comment rule; docs/claude.md names the sweeper adapter and the push entry; text: the file's text
-  text = " ".join((ROOT / path).read_text(encoding="utf-8").split())
+  text = visible(path)  # the body, not the provenance comment that names some of the same things
   assert all(n in text for n in needles), [n for n in needles if n not in text]
 
 
 @pytest.mark.parametrize("path", ["docs/privacy.md", "resources/astra_lane.md"])
 def test_data_notices_list_amendments(path):
   # L36: the brief's `# Amendments` section leaves the machine through the Astra lane, before `# Prior round`, and both data notices list it; text: the file's text
-  text = (ROOT / path).read_text(encoding="utf-8")
+  text = visible(path)  # the body: the provenance comment at the top names `# Amendments` and `# Prior round` too
   assert "# Amendments" in text and text.index("# Amendments") < text.index("# Prior round")
 
 
@@ -546,5 +552,5 @@ def test_handoff_config_matches_1_3():
 @pytest.mark.parametrize("path", ["docs/faq.md", "resources/review_panels.md"])
 def test_head_cap_never_offers_accept(path):
   # #255 astra-5-3: at a head review's cap the choice is one more round or stop, never accept; text: the file's text, whitespace folded
-  text = " ".join((ROOT / path).read_text(encoding="utf-8").split())
+  text = visible(path)  # the body: the provenance comment at the top names the rule too
   assert "never accept" in text
