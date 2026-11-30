@@ -2,7 +2,7 @@
 # Added by SuperEGM (gsVAM), 2026: U11's tests: `judges question`, the leavemealone routing, `close`, the
 # integrate skill, the docs, the README and the removed-mechanism sweep; the `blocked-launch` and `blocked-closed`
 # forms read the pending point-3 decision (U31); `close` closes a merged unit's open issue and the tracking issue, `--note` (U32).
-# Modified by SuperEGM (gsVAM), 2026: a head's recorded sha is a full 40-hex commit sha (U101's recovering a round, 1.3 design section 3.4).
+# Modified by SuperEGM (gsVAM), 2026: a head's recorded sha is a full 40-hex commit sha (U101's recovering a round, 1.3 design section 3.4); U118's doc tests: the README's 1.3 rebase, the 1.3 facts, the #255 rows, the docs the 1.3 siblings defer, the data notices' `# Amendments`, the config reference and the head cap (1.3 design section 7).
 
 """U11: leavemealone routing and finish (design sections 12, 13.2 and 15)."""
 
@@ -479,3 +479,17 @@ def test_the_point_one_redesign_waits_for_the_verdict_and_the_by_hand_ruling_is_
   assert "held until the verdict" in panel and "the first question converged on `redesign`" in panel
   assert "ruled by hand with `--posted`" in (ROOT / "skills/wave/references/decision_points.md").read_text(encoding="utf-8")
   assert "the `Spec:` range" in (ROOT / "skills/brainstorming/SKILL.md").read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------- U118: the 1.3 docs and README (1.3 design section 7)
+
+def test_readme_carries_1_3_and_1_2_1():
+  # the draft's 1.3 sections and 1.2.1's eight subsections stand together, with the key table, the hygiene table, "Fixed in 1.3" and the owner's citation and figures; readme: README.md's text, whitespace folded
+  readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+  for s in ("## Lineage: every piece of work is a track", "## Staleness: the sweep", "Fixed in 1.3",
+            "### Three hygiene tools, three jobs",
+            "### Instructions and reference documents", "### Custom reviewers", "### The round cap", "### The chain and the inbox",
+            "### Answers in words", "### Medium triage", "### Post-mortem", "### Config keys added in 1.2.1",
+            "| `builder.precheck_attempts` | `3` |", "developers.googleblog.com/agent-distraction", "13%", "94%", "83%",
+            "70% more steps, 77% more tokens and 105% more wait time", "more than 95%"):
+    assert s in readme, s
