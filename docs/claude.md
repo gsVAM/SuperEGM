@@ -192,8 +192,10 @@ call (`--timeout 540` under a 600000 ms limit) and waits for it, so nothing outl
   merges it first, and where the base ruleset restricts updates to `config.owners` that merge is the admin
   bypass, `gh pr merge --admin`, which the owner runs; its CI must pass first, and a trimmed
   `reviewers.spec` panel is refused when the config is written, not first in CI. A unit's pull request is
-  merged through the inbox, which runs `gh pr ready <n>` for a draft and then `gh pr merge --admin` once the
-  owner says yes, with `--match-head-commit`.
+  merged through the inbox once the owner names it: `gh pr ready <n>` for a draft, then the ordinary
+  `gh pr merge <n> -R <repo> --<method> --match-head-commit <sha>`, the method the first of `merge`, `squash`
+  and `rebase` the repository allows. Only when GitHub refuses that merge on the base branch's rules does the
+  inbox ask "merge with the admin bypass?", and it adds `--admin` only on that second yes.
 
 ## Tracks, the sweep and the retro
 
