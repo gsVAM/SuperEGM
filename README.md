@@ -29,7 +29,7 @@ Then you merge. Only you can.
 | --- | --- | --- |
 | **What is finished?** | Spread across issues, pull requests, the journal and your head | Every piece of work is a **track** with a status, an origin, links and closing evidence |
 | **Where did this come from?** | A bug fix found during a wave lived in a comment thread | A track records the track it came from, so the tree of work can be walked in any direction |
-| **Is this TODO still real?** | An agent might act on it, closed or not | **`/superegm:sweep`** finds stale TODOs, plans, specs and rules-file lines, and a separate fresh agent checks each one against the app and git history before anything is called stale |
+| **Is this TODO still real?** | An agent might act on it, closed or not | **`/superegm:sweep`** finds stale-looking TODOs, specs and rules-file lines, and a separate fresh agent checks each one against the code and git history before anything is called stale |
 | **Design docs against code** | `/superegm:drift-report` | Unchanged, and now one of three hygiene tools with a clear job each |
 | **Wave leftovers** | `/superegm:clean`, typed by hand before 1.2.1 | Removed automatically since 1.2.1; `/superegm:clean` stays for anything abandoned |
 
@@ -97,7 +97,7 @@ The philosophy:
 | **Who merges** | Whoever holds the credential | Only you: a repository ruleset keeps every agent identity off the base branch |
 | **Git history** | Your name on everything | Agent commits under the SuperEGM GitHub App, your commits and merges under yours |
 | **What is done** | Whatever the session remembers | Tracks with status and closing evidence |
-| **Stale TODOs and rules** | Read as instructions | Found by the sweep, verified against the app and git history by a fresh agent |
+| **Stale TODOs and rules** | Read as instructions | Found by the sweep, verified against the code and git history by a fresh agent |
 | **After the build** | A long transcript | A journal, review records, rulings, launch records and a post-mortem |
 
 ## Memory and context: the elephant and the goldfish
@@ -157,7 +157,7 @@ The conversation itself never crosses. Each goldfish gets the artifact it judges
 4. **10:30.** Builders start, each a fresh session on its own branch, pushing as your SuperEGM GitHub App, never as you. Each checks its own work before it pushes. A foreman reviews every pull request, re-runs its checks and sends back anything that is not right.
 5. **Overnight.** In leave-me-alone mode a panel of judges rules on contested findings instead of you. One question splits the panel, so it waits. Your inbox asks it in plain words, with the agent's pick first: "I'd rule (b): the builder's test covers it. Rule (b)?" You answer "yes" from your phone.
 6. **Tuesday, 8:00.** You open the live board on the tracking issue. Six pull requests are clean and waiting. You read them and you merge. Nothing merged itself.
-7. **Friday.** The handoff closes. Its track is done, with the merged pull requests as evidence, and so is every unit's. A post-mortem tells you where the rounds, the findings and your time went. Before the next spec, `/superegm:sweep` checks the repository for TODOs, plans and rules that this week made stale.
+7. **Friday.** The handoff closes. Its track is done, with `closed <YYYY-MM-DD>; <k> units landed, <m> not` as its evidence, and each landed unit's track is done with its merged pull request. A post-mortem tells you where the rounds, the findings and your time went. Before the next spec, `/superegm:sweep` checks the repository for TODOs, specs and rules files that this week made stale.
 
 ## What's inside
 
@@ -201,7 +201,7 @@ The conversation itself never crosses. Each goldfish gets the artifact it judges
 - **Leave-me-alone mode.** Add `--leavemealone` and the judges rule at every decision point. You wake up to merge-ready draft pull requests.
 - **The driver.** `/superegm:driver` installs a launchd or systemd timer that keeps your registered projects moving, one wave pass at a time, while you are away. It runs without permission prompts, so read the caution under [How a wave works](#how-a-wave-works) first.
 - **The chain.** With `driver.chain` on, a builder's exit or your answer starts the next step at once, and plan, plan review, file and wave follow your approval without a typed command.
-- **The watchdog.** A builder with no new commit for 30 minutes (`builder.stall_minutes`) is reported as stalled, so it is not left quietly burning time.
+- **The watchdog.** A builder with no new commit for 60 minutes (`builder.stall_minutes`, default 60) is reported as stalled, so it is not left quietly burning time.
 
 ### Shaped to your project
 
@@ -209,7 +209,7 @@ The conversation itself never crosses. Each goldfish gets the artifact it judges
 - **Your own reviewers.** One file per reviewer in `.superegm/reviewers/<id>.md` adds a review goldfish, rewords a built-in one, and chooses which kinds (`spec`, `plan`, `head`, `integrate`) it reviews. `superegm doctor` prints which loaded.
 - **Your own round cap.** `review.rounds` (3 by default) caps every review, and a spec's `Rounds:` line sets its own.
 - **Triage you declare up front.** A spec's `## Triage` section lists, under `Unblock:`, the kinds of medium finding that may stop blocking a pull request head; a triage goldfish answers fixed questions about each one. Highs are never eligible.
-- **A go-ahead when you want one.** A `**Ruling:** proceed — <reason>` ends any review at any round, and the workflow goes on.
+- **A go-ahead when you want one.** On a pull request head, `**Ruling:** proceed <sha7> — <reason>` ends the review at any round and pins the head you saw (it is refused when the head has moved since); on a spec or plan review the bare `**Ruling:** proceed — <reason>` does the same, and the workflow goes on.
 - **Builders set up once, and probed.** `superegm builder-setup` makes the builder's profile, MCP servers and allow rules from what you already use, and `superegm doctor --probe` runs one builder-shaped session to show they work before a real launch finds out.
 
 ### Faster builds, fewer wasted rounds
@@ -356,63 +356,68 @@ flowchart LR
 
 The issue bodies, comments, reviews and labels the plugin writes go under your `gh` login, because it acts for you there; the builder identity is for code. There is one builder identity per repository, and `launch` refuses to start a builder until the base branch is protected against it.
 
-This is visible in SuperEGM's own history: of the last 200 commits on `main` when 1.3 was cut, 103 are by `superegm-builder[bot]` and the rest are the owner's own commits and merges.
+This is visible in SuperEGM's own history: of the last 200 commits on `main` when 1.3 was cut, N are by `superegm-builder[bot]` and the rest are the owner's own commits and merges.
 
 **For a leader, this is the audit trail.** You can answer "what share of this release did agents write?", "who approved this design?" and "did a human merge every change?" from git and GitHub alone, without trusting a tool's own report. The boundary is enforced by GitHub, not by the agent's good behaviour: the agent identity cannot merge, cannot push to the base branch and cannot rewrite CI.
 
 ## Lineage: every piece of work is a track
 
-A release, a wave, a unit, a bug fix found halfway through a wave, a redesign, an amendment to the spec, a feature, a wave spun off another wave: in 1.3 each is one **track**. A track has:
+A release, a handoff, a unit, a respec, a fix found halfway through a build, a feature, a redesign: in 1.3 each is one **track**. A track has:
 
+- a **kind**: `release`, `handoff`, `unit`, `respec`, `fix`, `feature`, `redesign` or `other`;
 - a **status**: not started, in progress, done or dropped;
 - its **origin**: the track it came from;
 - **links**: the issues, pull requests, specs and records it touches;
 - **closing evidence**: what shows it is done, or why it was dropped.
 
-Tracks form a tree that can branch in any direction: a bug fix can come out of a unit, a new wave out of an old one, a redesign out of a review finding. Units and handoffs are tracks already, so most of the tree builds itself as the workflow runs.
+Tracks form a tree that can branch in any direction: a fix can come out of a unit, a feature out of a handoff, the work of a redesign out of the stopped unit it replaces. Handoffs, units and respecs are tracks already: they are derived from the store each time and never written, so a 1.2.1 store has its tree from the first `superegm track list`. You add the rest, a release, a fix, a feature, with `superegm track add`.
 
 ```mermaid
 flowchart TD
-  R["Release 1.3<br/>in progress"] --> W1["Wave 1<br/>done"]
-  R --> W2["Wave 2<br/>in progress"]
-  W1 --> U1["Unit U1<br/>done: PR merged"]
-  W1 --> U2["Unit U2<br/>done: PR merged"]
-  U2 --> BF["Bug fix found in U2<br/>done: PR merged"]
-  W2 --> U3["Unit U3<br/>in progress"]
-  W2 --> A1["Spec amendment<br/>done: approval commit"]
-  A1 --> U4["Unit U4<br/>not started"]
-  W1 --> RD["Redesign<br/>dropped: superseded by A1"]
-  W2 --> W3["Wave spun off wave 2<br/>not started"]
+  R["Release 1.3<br/>in progress"] --> H1["Handoff A<br/>done: closed 2026-11-20; 7 units landed, 0 not"]
+  R --> H2["Handoff B<br/>in progress"]
+  H1 --> U1["Unit U1<br/>done: PR merged"]
+  H1 --> U2["Unit U2<br/>done: PR merged"]
+  U2 --> BF["Fix found in U2<br/>done: PR merged"]
+  H1 --> RD["Redesign<br/>dropped: owner: replaced by handoff B"]
+  H2 --> U3["Unit U3<br/>in progress"]
+  H2 --> RS["Respec R1<br/>done: approved"]
+  H2 --> U4["Unit U4<br/>not started"]
+  H2 --> FE["Feature that came out of handoff B<br/>not started"]
 ```
 
 *An illustrative tree, not a real build.*
+
+**A track is done only with evidence the store records.** A landed unit shows `pr:#<n> merged <date>`, a stopped one who stopped it and why, a closed handoff `closed <YYYY-MM-DD>; <k> units landed, <m> not`, a superseded handoff the handoff that replaced it, an approved respec its commit; the owner's own word is stored as `owner: <text>`. The helper never states a fact the store does not hold.
 
 **Why it matters.** The failure Google's Agent Distraction study measured is an agent spending effort on work that was already finished. A track that says **done**, with its closing evidence, is the thing an agent can check before it starts: this bug was fixed in that pull request, this redesign was dropped for that reason. Lineage also answers the question every reviewer and every new owner asks: *why does this exist, and what did it come from?*
 
 | Without tracks | With tracks |
 | --- | --- |
 | A TODO names a bug; the agent cannot tell it was fixed last week | The bug's track is done, with the pull request that fixed it |
-| A side fix found during a wave is a comment nobody can find later | It is a track whose origin is the unit it was found in |
+| A side fix found during a build is a comment nobody can find later | It is a track whose origin is the unit it was found in |
 | "Is the redesign still on?" means reading three threads | The redesign's track is dropped, and says what superseded it |
-| A wave spun off another wave is a new list with no history | Its origin is the wave it came from |
+| A feature that grew out of a handoff is a new list with no history | Its origin is the handoff it came from |
+
+**Who reads tracks.** Your own Claude Code session: before it starts on a bug, a TODO, an issue or a plan item, it runs `superegm track find` on it, and if a track for it is `done` or `dropped` it says so and shows the evidence first; the brainstorm does the same for a new topic. The inbox keeps a stopped unit's `redesign` row until its track has a child, that is until you have linked the redesign's work with `track origin`. The sweep uses a track's status as evidence. Builders, the foreman, reviewers and judges do not read tracks.
 
 **Tracks and GitHub.** A unit's GitHub issue is still its builder's brief and the place you rule; the live board is still on the tracking issue. A track is the record of status and lineage across all of them, including work that never had an issue.
 
 ## Staleness: the sweep
 
-Agents follow what they read. A TODO about a fixed bug, a plan for a design that changed, a line in `CLAUDE.md` about a module that no longer exists: each one is an instruction to an agent, and a wrong one.
+Agents follow what they read. A TODO about a fixed bug, a spec nobody approved, a line in `CLAUDE.md` about a module that no longer exists: each one is an instruction to an agent, and a wrong one.
 
-`/superegm:sweep` looks for that material across the repository:
+`/superegm:sweep` looks for that material across the repository. It reads three sources, TODOs, specs and rules files:
 
-- **TODOs and FIXMEs in code** that point at work already done or no longer wanted;
-- **outdated plans and specs** that describe a design the code no longer has;
-- **lines in `CLAUDE.md` and other rules files** that no longer match the repository.
+- **TODOs, FIXMEs and XXXs in tracked code** (not under `docs/specs/` or `tests/`). One that names an issue or a unit is a candidate with that issue's state and the matching track's status as evidence; one that names nothing is a candidate only when its line is more than 90 days old;
+- **specs** under `docs/specs/` that were never approved and have not changed in 90 days (an abandoned draft), or whose latest approval was voided. Whether a spec's design still matches the code is `/superegm:drift-report`'s job, not the sweep's;
+- **lines in rules files** (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md` at any depth, `.claude/**/*.md` and the files of `instructions`) that name a path the repository no longer has.
 
-**Nothing is called stale on suspicion.** Each candidate goes to a separate, fresh subagent that checks it against the actual application and its git history before it is reported as stale. The agent that found a candidate is not the agent that convicts it: the same split of finding and judging that runs the rest of SuperEGM.
+**Nothing is called stale on suspicion.** The helper gathers the candidates and the evidence a checker cannot gather itself (the line's blame date, the file's recent git log, the state of each issue it names, each matching track's status, whether each path exists), and judges nothing. Each batch of up to 20 candidates then goes to a separate, fresh `superegm:sweeper` that reads only its batch and the repository at `HEAD`, and answers each candidate `stale`, `still true` or `unsure` with the evidence it cites; `stale` needs evidence. The agent that found a candidate is not the agent that convicts it: the same split of finding and judging that runs the rest of SuperEGM.
 
 ```mermaid
 flowchart LR
-  S["Sweep finds<br/>candidates"] --> C["Fresh subagent checks<br/>the app and git history"]
+  S["Sweep finds<br/>candidates"] --> C["Fresh subagent checks<br/>the code at HEAD and its history"]
   C -->|confirmed| ST["Stale<br/>with its evidence"]
   C -->|still true| K["Kept"]
   ST --> Y["Reported to you<br/>you decide"]
@@ -420,13 +425,13 @@ flowchart LR
   class Y human
 ```
 
-This follows the lesson of Google's cleanup agents, which confirmed a TODO and its reason were obsolete before proposing a change; it is not a claim that SuperEGM will match their acceptance rate. Like everything else here, nothing reaches your base branch except by your merge.
+The sweep changes nothing: it shows you the `stale` rows grouped by file, each with its evidence and a suggested change (delete the TODO, update the line, mark the spec abandoned), then the `unsure` rows, and counts the `still true` ones. Making any change is a separate request of yours. This follows the lesson of Google's cleanup agents, which confirmed a TODO and its reason were obsolete before proposing a change; it is not a claim that SuperEGM will match their acceptance rate. Like everything else here, nothing reaches your base branch except by your merge.
 
 ### Three hygiene tools, three jobs
 
 | Tool | What it checks | Against what | When |
 | --- | --- | --- | --- |
-| `/superegm:sweep` | TODOs in code, plans and specs, `CLAUDE.md` and other rules files | The actual app and git history, by a fresh subagent | Before a new spec, or whenever the repository has moved on |
+| `/superegm:sweep` | TODOs in code, specs that were never approved or lost their approval, `CLAUDE.md` and other rules files | The code at `HEAD` and the git history, by a fresh subagent | Before a new spec, or whenever the repository has moved on |
 | `/superegm:drift-report` | Every design document | The code | Typed by you after `/superegm:integrate` |
 | `/superegm:clean` | Worktrees, refs and local files a wave left behind | The store | Automatic for finished units since 1.2.1; typed for an abandoned wave |
 
@@ -477,7 +482,7 @@ SuperEGM is built by SuperEGM, and its own records are the only numbers this REA
 - **1.1:** 13 units in 6 waves.
 - **1.2:** the [design](https://github.com/gsVAM/superegm/blob/main/docs/specs/2026-11-03-superegm-design.md) was brainstormed and reviewed, then cut into 15 units, filed as issues #80 to #94 under tracking issue [#79](https://github.com/gsVAM/superegm/issues/79). Each unit was built by a fresh builder, reviewed head by head by isolated reviewers from two vendors, and merged by hand. The wave phase took about 90 hours through 84 builder launches of about 36 minutes each, and the suite stood at 2,734 tests.
 - **1.2.1:** the [design](https://github.com/gsVAM/superegm/blob/main/docs/specs/2026-11-12-superegm-1.2.1-design.md) fixed what running 1.2 for real showed: idle builder hours, a round cap nobody could change, setup found broken only at launch. It plans 61 units, U36 to U97.
-- **1.3:** of the last 200 commits on `main` when 1.3 was cut, 103 were made by `superegm-builder[bot]`. The unit suite collects 3,527 tests.
+- **1.3:** of the last 200 commits on `main` when 1.3 was cut, N were made by `superegm-builder[bot]`. The unit suite collects 3,527 tests.
 
 ## What it is not
 
@@ -562,7 +567,7 @@ Then run `superegm doctor` before the first wave: one line per prerequisite, `ok
 4. `/superegm:file <spec>`: confirm the dry run; one GitHub issue per unit, with blocked-by links.
 5. `/superegm:wave <spec>`: builders build, foremen review, and you merge the clean draft pull requests by hand. Merge, then type it again until every unit has landed.
 6. `/superegm:integrate <spec>`: the spec is reviewed against everything merged; the handoff closes when nothing is left to escalate, and its post-mortem is written.
-7. `/superegm:sweep`: before the next spec, find the TODOs, plans and rules-file lines this build made stale.
+7. `/superegm:sweep`: before the next spec, find the TODOs, specs and rules-file lines this build made stale.
 
 With the driver installed and `driver.chain` on, steps 3 to 5 follow the approval commit on their own; the brainstorm offers to turn the chain on when it sets up the project's workflow.
 
@@ -570,7 +575,7 @@ Add `--leavemealone` to a skill (or set `"mode": "leavemealone"` in `.superegm/c
 
 ## How a review works
 
-One review loop serves the spec, every plan and every pull request head. Each round, every reviewer on the panel is a goldfish: a fresh, isolated session that sees only the artifact, the standards for its kind and, from round 2, the previous round's findings with the fixes marked. The panel is seated when the review opens (a resumed spec review may narrow it, from the next round, to a proper subset that begins with `design`) and every reviewer runs concurrently. At the cap (`review.rounds`, default 3) the owner rules: one more round, accept, or stop; `proceed`, the owner's word alone, also carries a stalled review or one with unsettled findings past the pause.
+One review loop serves the spec, every plan and every pull request head. Each round, every reviewer on the panel is a goldfish: a fresh, isolated session that sees only the artifact, the standards for its kind and, from round 2, the previous round's findings with the fixes marked. The panel is seated when the review opens (a resumed spec review may narrow it, from the next round, to a proper subset that begins with `design`) and every reviewer runs concurrently. At the cap (`review.rounds`, default 3) the owner rules: one more round, accept, or stop; `proceed`, the owner's word alone, also carries a stalled review or one with unsettled findings past the pause. On a pull request head it names the head you saw, `**Ruling:** proceed <sha7> — <reason>`, and is refused when the head has moved since; a spec or plan review takes the bare `**Ruling:** proceed — <reason>`.
 
 ```mermaid
 flowchart LR
@@ -663,7 +668,7 @@ One skill per phase; nothing chains unless `driver.chain` is true, in which case
 - `/superegm:writing-skills`: write and test a skill for this plugin
 - `/superegm:using-superegm`: the dispatcher every session reads first
 - `/superegm:drift-report`: check the code against the designs after `integrate`
-- `/superegm:sweep`: find stale TODOs, plans, specs and rules-file lines, each checked by a fresh agent against the app and git history
+- `/superegm:sweep`: find stale-looking TODOs, specs and rules-file lines, each checked by a fresh agent against the code at `HEAD` and its history
 - `/superegm:retro`: turn a build's post-mortem into edits for the next spec, one question at a time
 
 ## Credits and lineage
