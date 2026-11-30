@@ -1,7 +1,7 @@
 <!-- Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0.
 Added by the elephant-goldfish-model Astra fork (gsVAM), 2026: the Astra
 review lane. Not part of google/elephant-goldfish-model. -->
-<!-- Modified by SuperEGM (gsVAM), 2026: the head lane of section 8 and the interactive flow's qualifiers in the intro and section 3b (U17). -->
+<!-- Modified by SuperEGM (gsVAM), 2026: the head lane of section 8 and the interactive flow's qualifiers in the intro and section 3b (U17); the head lane's data notice lists the brief's `# Amendments` section (U118, L36, 1.3 design section 7). -->
 
 # Astra lane
 
@@ -294,7 +294,7 @@ A lane that is `not installed`, `failed`, `killed` or `timeout` is recorded `not
 blocks the round; `not installed` and `stopped` count no incomplete run.
 
 **Data notice (head lane).** The brief sends to OpenAI, under the account `codex login status` reports, the unit body, the
-spec range, the diff (cut at 400 KB), the CI file, the PR body, the comments and the `# Prior round` section (the last
+spec range, the diff (cut at 400 KB), the CI file, the PR body, the comments, the `# Amendments` section (the interface amendments that apply to the unit with their text as the owner ruled it, and the spec corrections the head's launch carried) and the `# Prior round` section (the last
 posted round's finding lines of every reviewer, the Claude reviewers' among them, Astra's with their dispositions), and Astra may read the review worktree in
 full. `"heads": false` under `astra` keeps heads Claude-only (`docs/privacy.md`).
 

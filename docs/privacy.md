@@ -1,6 +1,6 @@
 <!-- Copyright 2026 Google LLC. SPDX-License-Identifier: Apache-2.0 -->
 <!-- Modified by the elephant-goldfish-model Astra fork (gsVAM), 2026: Astra lane section, fork issue tracker. -->
-<!-- Modified by SuperEGM (gsVAM), 2026: what SuperEGM sends to GitHub and to OpenAI, the builder account's token, the store and the config keys that bound it; the 1.2.1 statements on instruction files and the visual companion (U50). -->
+<!-- Modified by SuperEGM (gsVAM), 2026: what SuperEGM sends to GitHub and to OpenAI, the builder account's token, the store and the config keys that bound it; the 1.2.1 statements on instruction files and the visual companion (U50); the head brief's `# Amendments` section listed beside `# Prior round` (U118, L36, 1.3 design section 7). -->
 
 # SuperEGM data handling
 
@@ -46,7 +46,9 @@ brief outside a head review; Astra is told not to open them, but it can read the
 Write artifacts outside the repository (the store is `artifacts_dir`) to keep them out of the folder Astra reviews. On a head review the brief
 the lane receives is the one the Claude goldfish receive, `r<n>/astra_brief.md`, and it leaves the machine too:
 the unit body and the spec range, then
-the diff, the CI file, the PR body and the comments (the diff cut at 400 KB), then the `# Prior round` section:
+the diff, the CI file, the PR body and the comments (the diff cut at 400 KB), then the `# Amendments` section
+(the interface amendments that apply to the unit, each with its text as the owner ruled it, and the spec
+corrections the head's launch carried), then the `# Prior round` section:
 the finding lines of every reviewer of the last posted round, the Claude reviewers' among them (Astra's own
 with their dispositions). From round 2 of a head, the Claude reviewers' findings therefore leave the machine.
 Set `"heads": false` under `astra` to keep heads Claude-only.
