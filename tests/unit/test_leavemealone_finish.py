@@ -513,3 +513,15 @@ def test_readme_fixes_255_rows():
   assert "keep units off each other" not in readme and "a code dependency needs an explicit blocker" in readme
   assert "the live `config.mode`" in readme and "turns escalation off for later rounds" in readme
   assert "accepting a head" not in readme and "a head's decision point 5" in readme and "--admin" in readme
+
+
+@pytest.mark.parametrize("path, needles", [
+    ("README.md", ("/superegm:retro", "/superegm:sweep", "superegm track", "superegm-push", "`managed:`",
+                   "`**Note:**`", "`# Owner notes`", "an edited comment is left out")),
+    ("docs/claude.md", ("/superegm:retro", "/superegm:sweep", "superegm track", "`superegm:sweeper`",
+                        "`Bash(<bin>/superegm-push:*)`", "`managed:`")),
+])
+def test_docs_name_what_1_3_adds(path, needles):
+  # both documents cover the retro, the sweep, tracks, the builder's push script and doctor's managed: line; README.md names the owner's **Note:** form and the edited-comment rule; docs/claude.md names the sweeper adapter and the push entry; text: the file's text
+  text = " ".join((ROOT / path).read_text(encoding="utf-8").split())
+  assert all(n in text for n in needles), [n for n in needles if n not in text]
