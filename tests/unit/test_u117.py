@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: U117's tests, 1.3 design section 5.1: the sweep skill.
+# Added by SuperEGM (gsVAM), 2026: U117's tests, 1.3 design section 5.1: the sweep skill; the round-2 needles on the hook-free worktree, the scratch folder, the isolation value and a failed dispatch (1.3 design sections 5.1 and 5.2).
 
 """U117: the `/superegm:sweep` skill: typed only, the helper calls it drives, and that it changes nothing."""
 
@@ -20,6 +20,10 @@ def text(path):
     "the worktree's path, the sweep file's path and the batch's candidate ids", "beside the worktree", "answer lines only", "saw:",
     "once more", "drops the lines the refusal names and records the rest again", "until `sweep record` accepts", "names no answer line",
     "delete the TODO", "update the line", "mark the spec abandoned", "unsure", "still true", "unanswered",
+    "GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_KEY_1=core.fsmonitor",  # the worktree is added hook-free
+    "mktemp -d", "absolute path",  # a scratch folder of its own per sweep, named by its resolved path
+    "exposed:no saw: line",  # the isolation of a reply with no saw: text, a value `sweep record` accepts
+    "a sweeper dispatch that fails",  # dispatched once more, then its batch is left unanswered
 ])
 def test_sweep_skill_drives_the_helper(needle):
   # the card on store, candidates with the owner's --max, the dispatch count asked once (declined: nothing dispatched, no worktree
