@@ -3,7 +3,7 @@ Copyright 2026 Google LLC.
 SPDX-License-Identifier: Apache-2.0
 -->
 <!-- Modified by the elephant-goldfish-model Astra fork (gsVAM), 2026: fork install commands, Astra lane section, panel stage order. -->
-<!-- Modified by SuperEGM (gsVAM), 2026: the platform facts of design section 4 in SuperEGM's names; EGM's install, stage, review-orchestrator and environment-variable text removed; the Astra head lane's foreground exception (U17); the store layout of one directory per handoff (U20); the 1.2 docs sweep: the driver role, the fleet, the builder's plugins, servers and effort, the accept below the cap and agent teams (U29); the 1.2.1 docs sweep: repository instructions, the chain and the inbox's answers in words (U50). -->
+<!-- Modified by SuperEGM (gsVAM), 2026: the platform facts of design section 4 in SuperEGM's names; EGM's install, stage, review-orchestrator and environment-variable text removed; the Astra head lane's foreground exception (U17); the store layout of one directory per handoff (U20); the 1.2 docs sweep: the driver role, the fleet, the builder's plugins, servers and effort, the accept below the cap and agent teams (U29); the 1.2.1 docs sweep: repository instructions, the chain and the inbox's answers in words (U50); the 1.3 docs: the sweeper adapter, the builder's `superegm-push` and what reaches its prompt, doctor's `managed:` line, tracks, the sweep and the retro (U118, 1.3 design section 7). -->
 
 # Claude Code: the platform facts
 
@@ -36,6 +36,13 @@ the skills and the helper rely on; do not re-derive it in a session.
   head's goldfish, which stay zero-context and read-only. Goldfish never spawn; a builder never
   spawns unless `config.builder.allowed_tools` carries `Agent` (the owner's opt-in, below); a
   foreman dispatches goldfish and nothing else.
+- The sweep's checker is `superegm:sweeper` (tools `[Read, Grep, Glob]`, `omitClaudeMd: true`), dispatched
+  by `/superegm:sweep` once per batch of up to 20 candidates on `config.reviewers.model` at
+  `config.reviewers.effort`, as a review goldfish is. Its prompt names the batch's candidate ids, the
+  sweep file's path and the path of a detached, hook-free worktree of `HEAD`, and it reads only those. It
+  answers one line per candidate, `<candidate id> | stale|still true|unsure | <evidence>`, and ends with a
+  `saw:` line naming any injected hook output or instruction-file text (`saw: none` when nothing else
+  reached it), which the skill records as the batch's isolation, `clean` or `exposed:<what>`.
 - A per-dispatch `model` override on a `model: inherit` adapter is honoured; `effort` is passed
   only where the Agent tool offers it. The panel goldfish run on `config.reviewers.model` at
   `config.reviewers.effort` (`opus` / `xhigh` by default, passed on each dispatch as the adapter's
@@ -74,7 +81,11 @@ call (`--timeout 540` under a 600000 ms limit) and waits for it, so nothing outl
   (each resolved to its `user`-scope entry in the elephant profile's `plugins/installed_plugins.json`)
   and the servers of `config.builder.mcp`, written to `launches/<unit>_r<n>_mcp.json`, with `--mcp-config <that file> --strict-mcp-config`,
   which loads that file's servers and no other configuration's; the record of the plugins, their
-  hook events, the managed plugins and the server names is `launches/<unit>_r<n>_plugins.json`.
+  hook events, the managed plugins, the managed hook events and the server names is `launches/<unit>_r<n>_plugins.json`.
+  Managed settings (the profile's `remote-settings.json`, which an organisation's policy syncs) apply
+  whatever `--setting-sources` says, so the hooks they hold run inside every builder; the owner cannot
+  remove them, so `superegm doctor` prints one informational `managed:` line, right after `plugins:`,
+  naming the managed plugins and hook events, and its exit is unchanged.
   The launched environment carries `ENABLE_CLAUDEAI_MCP_SERVERS=false`, belt and braces over the
   builder profile's `settings.json`, which holds `syncClaudeAiPlugins` false and must hold `disableClaudeAiConnectors` true.
 - A builder's model and effort come from its tier (`builder.tiers`, or `builder.model` and
@@ -100,6 +111,22 @@ call (`--timeout 540` under a 600000 ms limit) and waits for it, so nothing outl
 - On the App path (`builder.app` set) the builder holds no token: `launch-builder` writes `launches/<unit>_r<n>_bin/` outside the repository, holding `superegm-token` (a fresh one-hour token on stdout, `superegm builder-token` with the repo, app id and key variable baked in) and a `gh` shim that mints per call and execs the real `gh` by the absolute path resolved at launch, failing closed when the mint fails.
   The launched `GH_TOKEN` is the sentinel `superegm-no-token` (no token: the shim overrides it, and a real `gh` reached any other way fails with 401); the orders carry `{{gh}}` in every `gh` call, filled with the shim's path on the App path and the real `gh`'s on the machine-account path, and the allow-list's `gh` prefixes are rewritten to the same path, so a bare `gh` is refused on both.
   On both paths the builder's git reads none of the owner's configuration: `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` at `/dev/null`, `GIT_SSH_COMMAND=false`, `GIT_ASKPASS` and `SSH_ASKPASS` unset, `GIT_TERMINAL_PROMPT=0`, and the `GIT_CONFIG_KEY_n` pairs carrying the helper reset, `gh auth git-credential` by absolute path, the HTTPS `insteadOf` rewrites and the commit identity; `superegm doctor`'s `environment` line checks exactly that.
+- The builder's push is one script, not a prefix: `Bash(git push origin <branch>:*)` also matches
+  `git push origin <branch>:main`, and a prefix entry cannot exclude a refspec. `launch-builder` writes
+  `launches/<unit>_r<n>_bin/superegm-push` (mode 0700) beside the `gh` shim; it ignores its arguments and
+  runs `git push --no-follow-tags origin HEAD:refs/heads/<branch>`, the branch fixed at launch, with no
+  `-u`, so it writes nothing into the repository's shared `.git/config`. The launch's allow-list carries
+  its one push entry, `Bash(<bin>/superegm-push:*)` with `<bin>` that folder's absolute path, in place of
+  every `git push` entry, and the orders say `{{push}}`. It removes the typed route to another ref and does
+  not make one impossible (a builder can still run a script through `pytest`), so the branch protection of
+  the base branch stays the guard.
+- What reaches a builder's prompt: `**Seam:**` from the builder's identity, `**Deviation (…):**` from the
+  builder or `config.owners`, `**Decision D<n>:**`, `**Ruling:**` and `**Note:** <text>` from
+  `config.owners` (a note is carried into every later launch of that unit under `# Owner notes`, oldest
+  first), and a pull request review from `config.owners` alone. An issue comment edited after it was posted
+  is left out and journaled as `<form> ignored: edited` unless the comment's record consumed it, in which case
+  the prompt shows the record; a posted ruling edited before its record is refused (`ruling comment edited:
+  post a new one`). The REST review list carries no edit time, so an owner's edited review is not detected.
 - `config.owners` lists the logins that may update the base branch (`launch` refuses an empty
   list, a classic restriction naming a login outside it, and a builder token whose login is in
   it); `config.owner_team` (`<org>/<slug>`) is the one team a ruleset's bypass may name, the
@@ -157,6 +184,35 @@ call (`--timeout 540` under a 600000 ms limit) and waits for it, so nothing outl
   request head the wave asks it as the fifth decision point, `decision open --point 5` (options
   `accept` and `revise`), and the ruling names that decision, `review rule --ruling accept --owner
   --decision <id>`, refused without it.
+
+## Tracks, the sweep and the retro
+
+- A track is one piece of work: a status (`not started`, `in progress`, `done` or `dropped`), the track it
+  came from, typed links and, for `done` and `dropped`, the evidence that closes it. **Derived** tracks are
+  read from the store each time a `superegm track` command runs and are never written: one per handoff
+  (`h:<handoff id>`), one per filed unit (`u:<handoff id>/<U>`) and one per respec (`r:<handoff id>/R<n>`),
+  so a 1.2.1 store needs no backfill. **Owned** tracks (a release, a fix found mid-wave, a feature) live in
+  `<artifacts_dir>/tracks/tracks.json` with ids `T<n>` counting up and never reused; the same file holds the
+  origin edges set on derived tracks. Every writing form holds an exclusive `flock` on a lock file beside it
+  for its whole run and makes no GitHub call.
+- `superegm track add|set|link|origin` write and take `--runcard`; typed without it each opens and closes its
+  own `track` card, as `approve-spec --void` does. `track show`, `list` and `find` only read. A `track` card's
+  artifact is the literal `store`, which `require_runcard` accepts for the `track` and `sweep` skills only.
+  `track set` refuses a derived track (`<id> is derived from the store`), and `track origin` refuses a cycle,
+  counting the edge from a unit or a respec to its handoff.
+- `/superegm:sweep` is typed only (it writes into the store, `effect_kinds: [state-store]`) and opens a `sweep`
+  card on `store`. `superegm sweep candidates [--max <n>] --runcard <card>` writes
+  `<artifacts_dir>/sweep/<sweep id>.json` (`<sweep id>` is `<YYYYMMDD>-<n>`) from three sources, TODO lines,
+  specs and rules files, with the evidence the checker cannot gather itself, and prints the id, the candidate
+  count, the cut and the total. The skill asks once, dispatches one `superegm:sweeper` per batch of up to 20
+  against a detached, hook-free worktree of `HEAD` under `${TMPDIR:-/tmp}`, records each reply with
+  `superegm sweep record --sweep <id> --answers <file> --isolation <clean|exposed:…> --runcard <card>` (a
+  malformed or duplicate line refuses the whole batch, which is dispatched once more), removes the worktree and
+  shows the owner the `stale` rows with a suggested change, then the `unsure` rows. It edits, deletes and
+  commits nothing: the helper is the store's only writer and any change is the owner's separate request.
+- `/superegm:retro [--handoff <id>]` runs after the post-mortem of a closed handoff: it walks the Lessons one
+  question at a time, each led by a suggested answer, and lands only the edits the owner accepts, one yes per
+  edit, in one commit, then records the retrospective. It never edits an approved spec.
 
 ## Paths and permissions
 
