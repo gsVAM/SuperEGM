@@ -169,7 +169,7 @@ The conversation itself never crosses. Each goldfish gets the artifact it judges
 ### A plan you can read on GitHub
 
 - **One issue per unit.** The plan is cut into units, and each unit's issue is its builder's whole brief: the test-first plan, the files it owns and its definition of done. The plan is reviewed against the spec before anything is filed. Dependencies become blocked-by links between issues.
-- **Built for parallel waves.** The plan rules keep units off each other's files, so a wave can run several builders at once (`max_in_flight`).
+- **Built for parallel waves.** Units that edit the same file may build at the same time, and the shared-file order is only the order their pull requests merge in; a unit that needs another's code (calls its function, extends its change, consumes its interface) names it in `Blocked by`, because a code dependency needs an explicit blocker. A wave runs several builders at once (`max_in_flight`).
 - **The right model for each unit.** Mark a unit `Tier: difficult`, `doable` or `easy`. By default, difficult units get Opus at high effort, easy ones get Sonnet, and doable units get the builder's default model. Every role (builder, reviewer, judge) has its own model and effort, and `superegm doctor` prints them.
 
 ### Builders you do not have to trust
@@ -297,7 +297,7 @@ A spec may carry a `## Triage` section with `Unblock:` patterns (over reach, lat
 | `driver.chain` | `false` |
 | `reviewers.<kind>` | the built-in panels; name a `.superegm/reviewers/` id here to seat it |
 | `builder.precheck_attempts` | `3` |
-| `builder.escalate_after` | `2` (`0` turns escalation off) |
+| `builder.escalate_after` | `2` (`0` turns escalation off for later rounds; an escalation already recorded stays) |
 
 [`skills/plan/references/handoff_config.md`](skills/plan/references/handoff_config.md) has each key's rule.
 
@@ -562,7 +562,7 @@ Then run `superegm doctor` before the first wave: one line per prerequisite, `ok
 ## Your first project
 
 1. Open Claude Code in the repository and describe the idea. `/superegm:brainstorming` is auto-invoked and drafts a spec under `docs/specs/` that ends in `## Units`. With `--team` (or `config.brainstorm.team`) it brainstorms in team mode: a cartographer, an architect, a skeptic and an advocate, falling back to subagents when agent teams are off.
-2. `/superegm:review-spec <spec>`: isolated reviewers go round until the spec converges. Approve it, then push the approval commit to the base branch.
+2. `/superegm:review-spec <spec>`: isolated reviewers go round until the spec converges. Approve it, then push the approval commit to the base branch. When the spec travels in a pull request (the plan PR), merge that pull request before the first wave: `launch` refuses until the base branch carries the approved spec, and where the base ruleset restricts updates to the owners the merge is the admin bypass, `gh pr merge --admin`, run by you. The pull request's CI has to pass first; a trimmed `reviewers.spec` panel is refused when the config is written, not first in CI.
 3. `/superegm:plan <spec>`, then `/superegm:review-plan <spec>`: one TDD plan per unit, each reviewed against the spec.
 4. `/superegm:file <spec>`: confirm the dry run; one GitHub issue per unit, with blocked-by links.
 5. `/superegm:wave <spec>`: builders build, foremen review, and you merge the clean draft pull requests by hand. Merge, then type it again until every unit has landed.
@@ -588,7 +588,7 @@ flowchart LR
   class RU human
 ```
 
-Lows never block. A high or medium finding that is contested or declined by the builder goes to the judge panel (isolated judges on more than one model, converging per question) first, in both modes; a panel that does not converge waits for the owner. On a pull request head the cap ruling is one more round or stop, never accept. `<fid> allowed`, `<fid> finding upheld` on an `owner: <ids>` allowance decision, `proceed`, accepting a head's decision point 5, an amendment and a respec are the owner's alone.
+Lows never block. A high or medium finding that is contested or declined by the builder goes to the judge panel (isolated judges on more than one model, converging per question) first, in both modes; a panel that does not converge waits for the owner. On a pull request head the cap ruling is one more round or stop, never accept. `<fid> allowed`, `<fid> finding upheld` on an `owner: <ids>` allowance decision, `proceed`, a head's decision point 5, an amendment and a respec are the owner's alone.
 
 Every external review is ingested as findings: a review on a builder's pull request, and from 1.2 the spec's own pull request (`review ingest --pr`, with the pull request's number), enters the same loop. The owner rules with one `**Ruling:**` comment, from a phone if need be. Below the cap, when only mediums and lows stand, `review status` prints an `acceptable:` line and the owner may accept; the journal then records it as accepted before the cap, and on a pull request head the wave asks it as `decision open --point 5` (accept or revise).
 
@@ -643,7 +643,7 @@ The fleet layer runs waves while you are away. `/superegm:inbox` lists only what
 
 In the plan phase each unit may carry a `Tier:` row (`difficult`, `doable` or `easy`) that picks its builder's model and effort from `builder.tiers`; a unit without one builds as doable.
 
-One skill per phase; nothing chains unless `driver.chain` is true, in which case a tick launches the phase `superegm next` names, except `integrate` (never launched unattended) and a `waiting` line; the owner pushes the approval commit between phases 1 and 5. With `--leavemealone` (or `"mode": "leavemealone"` in the config, which governs a handoff approved after the edit: approval freezes the mode) the judge panel rules at every decision point and the owner wakes to merge-ready draft pull requests.
+One skill per phase; nothing chains unless `driver.chain` is true, in which case a tick launches the phase `superegm next` names, except `integrate` (never launched unattended) and a `waiting` line; the owner pushes the approval commit between phases 1 and 5. With `--leavemealone` (or `"mode": "leavemealone"` in the config, which governs a handoff approved after the edit: approval freezes the mode, and a handoff approved under 1.2.0 froze none, so it reads the live `config.mode`) the judge panel rules at every decision point and the owner wakes to merge-ready draft pull requests.
 
 ## Skills
 
