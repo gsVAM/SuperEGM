@@ -1,6 +1,6 @@
 <!-- Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0.
 Added by the elephant-goldfish-model Astra fork (gsVAM), 2026.
-Modified by SuperEGM (gsVAM), 2026: EGM's repository-rules reference brought to `.superegm/config.json`'s key set, the launch-policy keys `owners`, `owner_team` and `pr_block_file` included (spec section 11); SuperEGM 1.2's keys added, the example brought to `DEFAULT_CONFIG`: `reviewers.model`, `reviewers.effort`, `brainstorm.team`, `foreman.run_timeout_minutes`, `notify_timeout_seconds`, `builder.effort`, `builder.plugins`, `builder.mcp`, `builder.max_subagent_calls`, `builder.stall_minutes`, `builder.tiers`, `astra.heads_effort` and `ingest` (spec sections 6, 7, 8, 11, 11.1 and 11.2); SuperEGM 1.2.1's keys added: `instructions`, `review.rounds`, `units.*`, `driver.chain`, custom reviewer ids, `builder.precheck_attempts` and `builder.escalate_after`. -->
+Modified by SuperEGM (gsVAM), 2026: EGM's repository-rules reference brought to `.superegm/config.json`'s key set, the launch-policy keys `owners`, `owner_team` and `pr_block_file` included (spec section 11); SuperEGM 1.2's keys added, the example brought to `DEFAULT_CONFIG`: `reviewers.model`, `reviewers.effort`, `brainstorm.team`, `foreman.run_timeout_minutes`, `notify_timeout_seconds`, `builder.effort`, `builder.plugins`, `builder.mcp`, `builder.max_subagent_calls`, `builder.stall_minutes`, `builder.tiers`, `astra.heads_effort` and `ingest` (spec sections 6, 7, 8, 11, 11.1 and 11.2); SuperEGM 1.2.1's keys added: `instructions`, `review.rounds`, `units.*`, `driver.chain`, custom reviewer ids, `builder.precheck_attempts` and `builder.escalate_after`; SuperEGM 1.3's `builder.stall_minutes` default 60, the `mode` row's 1.2.0 fallback and the `builder.escalate_after` exclusions (U118, 1.3 design section 7 and #255). -->
 
 # Repository configuration: `.superegm/config.json`
 
@@ -50,7 +50,7 @@ Unknown keys stop.
     "plugins": [],
     "mcp": {},
     "max_subagent_calls": 12,
-    "stall_minutes": 30,
+    "stall_minutes": 60,
     "precheck_attempts": 3,
     "escalate_after": 2,
     "tiers": {"difficult": {"model": "claude-opus-5-5", "effort": "high"}, "easy": {"model": "claude-sonnet-5-5", "effort": "medium"}},
@@ -70,7 +70,7 @@ Unknown keys stop.
 | `repo` | parsed from `git remote get-url origin` | `^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`. The helper then finds, in `git remote -v`, the remote whose URL names it in any form (`https://github.com/O/N[.git]`, `git@github.com:O/N[.git]`, `ssh://git@github.com/O/N[.git]`), records it as `remote` in the state for `prepare`, and stops with "no remote for OWNER/NAME in <repo root>: add one or fix `repo`" when none matches. In a fork checkout `origin` is the fork and the target is usually `upstream`. |
 | `base` | `main` | The default branch; `init` refuses another. The owner pushes the approval commit to `origin/<base>`, `launch` fetches it, and every builder branch starts from it. |
 | `artifacts_dir` | `~/.superegm/<owner>/<name>` (`init`) | An absolute path outside the working tree: the store (unit files, issue bodies, reviews, launches, judge panels), never committed. |
-| `mode` | `normal` | `normal` or `leavemealone`: in leavemealone-mode the judge panel rules at every decision point; merge stays the owner's in both. Approval freezes the mode, so an edit governs handoffs approved after it. |
+| `mode` | `normal` | `normal` or `leavemealone`: in leavemealone-mode the judge panel rules at every decision point; merge stays the owner's in both. Approval freezes the mode, so an edit governs handoffs approved after it; a handoff approved under 1.2.0 froze none, and its readers take the live `config.mode`. |
 | `max_in_flight` | `5` | A positive integer: how many units `launch` keeps in flight at once. |
 | `labels.unit` | `superegm:unit` | On every unit issue. Each label name must match `^[^,\s]{1,50}$` (GitHub rejects longer names). |
 | `labels.wave_prefix` | `superegm:wave-` | `superegm:wave-<n>` on every unit issue. |
@@ -94,7 +94,7 @@ Unknown keys stop.
 | `builder.plugins` | `[]` | Plugin ids `<name>@<marketplace>` passed to the builder, one `--plugin-dir` each, resolved to the directory of the id's `user`-scope entry in the elephant profile's `plugins/installed_plugins.json`; the owner keeps the listed plugins installed and disabled there. Another form stops the load. |
 | `builder.mcp` | `{}` | The builder's MCP servers in `.mcp.json`'s `mcpServers` form: the server map, name to server object, never a whole `.mcp.json`. It is written to the store per launch and passed with `--strict-mcp-config`, so no other MCP configuration loads. A secret goes in by `${VAR}` reference, never literally: the config is committed. |
 | `builder.max_subagent_calls` | `12` | A positive integer: the subagent calls a launch may make when `allowed_tools` carries `Agent`, a budget the builder's orders state, not a gate. `record-launch` writes the calls on the launch entry. |
-| `builder.stall_minutes` | `30` | A positive integer: the watchdog's bound. A `running` launch whose branch shows no commit newer than its own newest commit (or than its start) for this long is reported stalled by `status`. |
+| `builder.stall_minutes` | `60` | A positive integer: the watchdog's bound. A `running` launch whose branch shows no commit newer than its own newest commit (or than its start) for this long is reported stalled by `status`. A config without the key reads 60, and `superegm doctor` prints `stall: 60 min` for it (1.3 raised the default from 30, which flagged a builder still running a unit's tests on a loaded machine). |
 | `builder.tiers.difficult` | `claude-opus-5-5`, `high` | `{model, effort}`: the builder's pair for a unit whose `Tier:` line says `difficult`. A doable unit, and a unit with no tier, use `builder.model` and `builder.effort`. A key under `tiers` other than `difficult` and `easy`, or a row that is not exactly `model` and `effort` (`low` to `max`), stops the load. |
 | `builder.tiers.easy` | `claude-sonnet-5-5`, `medium` | `{model, effort}`: the pair for an `easy` unit. A config without `tiers` reads both default rows; a tier whose row the owner removes uses the doable pair. |
 | `ci_wait_minutes` | `30` | A positive integer: how long a head's CI may stay pending or absent before the wave reports it CI-waiting. |
@@ -115,7 +115,7 @@ Unknown keys stop.
 | `driver.chain` | `false` | True or false: `true` lets the driver carry a handoff through its phases unattended. Read live; no approval freezes it. `init` does not write this key: when it is absent it reads `false`. |
 | `reviewers.<kind>` | the spec's panels | Besides the built-in adapters, an id of a file `.superegm/reviewers/<id>.md` whose `kinds` holds the kind. |
 | `builder.precheck_attempts` | `3` | A positive integer: the most precheck runs a builder makes in one launch; once they are spent it pushes its best checkpoint with the open findings listed (a precheck never holds a push back for good). |
-| `builder.escalate_after` | `2` | A non-negative integer: failed rounds after which a unit escalates to the `difficult` tier; `0` turns escalation off for later rounds but does not undo an escalation already recorded. Only the current head cycle's posted foreman rounds that ended `revise`, `cap-reached` or contested with an open blocking finding count. |
+| `builder.escalate_after` | `2` | A non-negative integer: failed rounds after which a unit escalates to the `difficult` tier; `0` turns escalation off for later rounds but does not undo an escalation already recorded. Only the current head cycle's posted foreman rounds that ended `revise`, `cap-reached` or contested with an open blocking finding count. Never counted: merge rounds, not-run rounds (a panel that did not run), rounds with an `owner:` outcome, every round of a cycle a `proceed` closed, a `test-delta:` finding, and a builder's contest or an out-of-Scope finding while it waits on a ruling (the owner's or the judges'; it counts once the owner upholds it). |
 
 Fixed behaviour, not configuration: a bare `@name` in the text outside code is refused
 (it notifies that user); CI is required; a merged PR is required for landed;
