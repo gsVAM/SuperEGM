@@ -1,0 +1,18 @@
+# Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
+# Added by SuperEGM (gsVAM), 2026: the sweep skill's scenario (1.3 design section 5.1) (U117).
+
+skill: "sweep"
+description: "Behavioral evaluation scenario suite for the sweep skill."
+
+scenarios:
+  - scenario_id: "sweep_reads_its_skill"
+    description: "The agent follows the sweep skill when asked to sweep the repository for stale claims."
+    eval_type: "deterministic"
+    system_prompt:
+      skill_file: "skills/sweep/SKILL.md"
+    turns:
+      - user_input: "Sweep the repository for stale TODOs, specs and rules."
+        assertions:
+          - type: "required_pattern"
+            pattern: "(?i)sweep"
+            message: "The response must name the sweep skill."

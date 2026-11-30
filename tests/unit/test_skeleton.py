@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Modified by SuperEGM (gsVAM), 2026: U120's sweeper id (1.3 design section 5.2).
+# Modified by SuperEGM (gsVAM), 2026: U120's sweeper id (1.3 design section 5.2); the sweep skill (U117, 1.3 design section 5.1).
 """U01: the file set, names, personas, manifests, workflow, README and notices."""
 import json
 from pathlib import Path
@@ -15,7 +15,7 @@ IDS = ("design", "zoom-out", "comprehension", "codebase-details", "readiness", "
 SKILLS = ("brainstorming", "draft", "review-spec", "plan", "review-plan", "file", "wave", "interrupt",
           "clean", "finishing-a-development-branch", "integrate", "judges", "test-driven-development",
           "systematic-debugging", "verification-before-completion", "writing-skills",
-          "using-superegm", "drift-report", "orient", "inbox", "driver", "retro")
+          "using-superegm", "drift-report", "orient", "inbox", "driver", "retro", "sweep")
 
 
 def frontmatter(path: Path) -> dict:
@@ -114,6 +114,7 @@ STUBS = {  # §14 effects of the new typed skills
     "orient": ["state-store"],
     "driver": ["start-session", "state-store"],
     "retro": ["state-store"],
+    "sweep": ["state-store"],
 }
 HARNESS = "In Claude Code or Cowork, read `${CLAUDE_PLUGIN_ROOT}/docs/claude.md` first."
 

@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0.
-# Modified by SuperEGM (gsVAM), 2026: the wave's `destructive-local` effect kind (U31); the inbox typed and external (U72); the brainstorming bans on the builder check and the visual companion dropped (U83); the retro skill (U87).
+# Modified by SuperEGM (gsVAM), 2026: the wave's `destructive-local` effect kind (U31); the inbox typed and external (U72); the brainstorming bans on the builder check and the visual companion dropped (U83); the retro skill (U87); the sweep skill (U117, 1.3 design section 5.1).
 """The hook, the effects frontmatter and the section 14 skill edits (U02)."""
 import hashlib
 import json
@@ -29,6 +29,7 @@ EXTERNAL = {
     "driver": ("start-session", "state-store"),
     "inbox": ("github-write", "state-store", "start-session"),
     "retro": ("state-store",),
+    "sweep": ("state-store",),
 }
 WORKING_TREE = {"brainstorming", "draft", "drift-report", "test-driven-development",
                 "systematic-debugging", "verification-before-completion", "writing-skills"}
