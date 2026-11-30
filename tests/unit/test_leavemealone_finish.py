@@ -505,3 +505,11 @@ def test_readme_matches_what_1_3_ships():
   assert "`release`, `handoff`, `unit`, `respec`, `fix`, `feature`, `redesign` or `other`" in readme
   assert readme.count("1.3 was cut, N ") == 2 and "no new commit for 60 minutes" in readme
   assert "`**Ruling:** proceed <sha7> — <reason>`" in readme
+
+
+def test_readme_fixes_255_rows():
+  # #255 astra-5-1, astra-5-2, change-review-5-2 and codebase-details-5-1, and L4's --admin merge of the plan PR
+  readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+  assert "keep units off each other" not in readme and "a code dependency needs an explicit blocker" in readme
+  assert "the live `config.mode`" in readme and "turns escalation off for later rounds" in readme
+  assert "accepting a head" not in readme and "a head's decision point 5" in readme and "--admin" in readme
