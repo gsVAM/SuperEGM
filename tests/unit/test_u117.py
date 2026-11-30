@@ -28,6 +28,13 @@ def test_sweep_skill_drives_the_helper(needle):
   assert needle in " ".join(text("skills/sweep/SKILL.md").split())
 
 
+def test_sweep_skill_changes_nothing():
+  # anti-goal 5: the skill prints its suggestions and ends; the helper is the store's only writer
+  body = text("skills/sweep/SKILL.md")
+  assert not re.search(r"git (commit|rm|push|add)\b|\bgh (issue|pr) (close|edit|comment|create)", body)
+  assert "changes nothing" in " ".join(body.split())
+
+
 def test_sweep_is_typed_only():
   # using-superegm lists /superegm:sweep under "## Typed only", before "## May be auto-invoked"
   typed = text("skills/using-superegm/SKILL.md").split("## Typed only", 1)[1].split("## May be auto-invoked", 1)[0]
