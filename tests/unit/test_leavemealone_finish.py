@@ -361,7 +361,7 @@ DOCS = {
     "docs/index.md": ["SuperEGM", "](getting_started.md)", "](claude.md)", "](faq.md)", "](privacy.md)", "](releases.md)"],
     "docs/getting_started.md": ["/superegm:brainstorming", "/superegm:review-spec", "/superegm:plan", "/superegm:review-plan",
                                 "/superegm:file", "/superegm:wave", "/superegm:integrate", "/superegm:judges",
-                                ".superegm/config.json", "--leavemealone", "merge", "builder account",
+                                ".superegm/config.json", "--leavemealone", "merge", "builder's App",
                                 '"Before the first run" step 1', "`owners`", "`owner_team`", "`<org>/<slug>`", "`pr_block_file`", "`superegm doctor`"],
     "docs/claude.md": ["omitClaudeMd", "SubagentStart", "SUPEREGM_ROLE", "SUPEREGM_GOLDFISH_MODEL", "claude -p",
                        "config.builder.profile_dir", "GH_TOKEN", "superegm:judge", "superegm:foreman", "git worktree add",
@@ -370,8 +370,8 @@ DOCS = {
         f"| `{key}` |" for key in ("repo", "base", "artifacts_dir", "mode", "max_in_flight", "labels.stopped", "issue_template", "tracking_issue_title",
                                    "banned_terms", "fix_request_mention", "allowed_mentions", "reviewers", "astra", "judges", "builder", "ci_wait_minutes",
                                    "owners", "owner_team", "pr_block_file"))],
-    "docs/faq.md": ["leavemealone-mode", "builder account", "Nothing is merged by a machine"],
-    "docs/privacy.md": ["claudex-loop", "question file", "SUPEREGM_BUILDER_TOKEN", "config.astra", "artifacts_dir", "banned_terms"],
+    "docs/faq.md": ["leavemealone-mode", "builder identity", "Nothing is merged by a machine"],
+    "docs/privacy.md": ["claudex-loop", "question file", "`builder.app`", "config.astra", "artifacts_dir", "banned_terms"],
     "docs/releases.md": ["python3 scripts/prepare_release.py --tag v1.2.0", "superegm-1.2.0.zip", "SHA256SUMS",
                          "`plugin.json`", "`.claude-plugin/plugin.json`"],
 }
@@ -489,27 +489,31 @@ def visible(path):
   return " ".join(re.sub(r"<!--.*?-->", "", (ROOT / path).read_text(encoding="utf-8"), flags=re.DOTALL).split())
 
 
-def test_readme_carries_1_3_and_1_2_1():
-  # the draft's 1.3 sections and 1.2.1's eight subsections stand together, with the key table, the hygiene table, "Fixed in 1.3" and the owner's citation and figures; readme: README.md's text, whitespace folded, its provenance comments left out
+def test_readme_is_a_public_description():
+  # the README describes what SuperEGM is and how to set it up: every section stands, with the settings table, the hygiene table and the cited figures, and no release history (no what's-new or fixed-in section, no version note); readme: README.md's text, whitespace folded, its provenance comments left out
   readme = visible("README.md")
-  for s in ("## Lineage: every piece of work is a track", "## Staleness: the sweep", "Fixed in 1.3",
+  for s in ("## Lineage: every piece of work is a track", "## Staleness: the sweep",
             "### Three hygiene tools, three jobs",
             "### Instructions and reference documents", "### Custom reviewers", "### The round cap", "### The chain and the inbox",
-            "### Answers in words", "### Medium triage", "### Post-mortem", "### Config keys added in 1.2.1",
-            "| `builder.precheck_attempts` | `3` |", "developers.googleblog.com/agent-distraction", "13%", "94%", "83%",
+            "### Answers in words", "### Medium triage", "### Post-mortem", "### Main settings",
+            "| `builder.precheck_attempts` | `3` |", "| `builder.stall_minutes` | `60` |",
+            "developers.googleblog.com/agent-distraction", "13%", "94%", "83%",
             "70% more steps, 77% more tokens and 105% more wait time", "more than 95%"):
     assert s in readme, s
+  for absent in ("What's new", "Fixed in", "Config keys added", "since 1.", "New in"):
+    assert absent not in readme, absent
+  assert not re.search(r"(?<![\d.])1\.[0-3](?:\.\d)?(?!\d)", readme), re.search(r".{40}(?<![\d.])1\.[0-3](?:\.\d)?(?!\d).{40}", readme)
 
 
 def test_readme_matches_what_1_3_ships():
-  # the sweep reads TODOs, specs and rules files; tracks have the spec's kinds, no wave track, and a closed handoff's evidence; the bot-commit count is N twice; a builder stalls after 60 minutes; a head's proceed names its head
+  # the sweep reads TODOs, specs and rules files; tracks have the spec's kinds, no wave track, and a closed handoff's evidence; no placeholder bot-commit count; a builder stalls after 60 minutes; a head's proceed names its head
   readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
   for absent in ("TODOs, plans", "plans and specs", "for 30 minutes", "A release, a wave,", '"Wave ', "with the merged pull requests as evidence",
                  "A `**Ruling:** proceed — <reason>` ends any review"):
     assert absent not in readme, absent
   assert "TODOs, specs and rules files" in readme and "`closed <YYYY-MM-DD>; <k> units landed, <m> not`" in readme
   assert "`release`, `handoff`, `unit`, `respec`, `fix`, `feature`, `redesign` or `other`" in readme
-  assert readme.count("1.3 was cut, N ") == 2 and "no new commit for 60 minutes" in readme
+  assert "N are by" not in readme and "N were made by" not in readme and "no new commit for 60 minutes" in readme
   assert "`**Ruling:** proceed <sha7> — <reason>`" in readme
 
 

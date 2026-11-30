@@ -103,14 +103,14 @@ call (`--timeout 540` under a 600000 ms limit) and waits for it, so nothing outl
   budget the orders state and the helper does not enforce.
 - `gh` acts as the account whose token `GH_TOKEN` holds; `git push` does so only over an HTTPS
   remote with `gh` as the credential helper, which `launch-builder` passes in the launched
-  command's environment (`SUPEREGM_BUILDER_TOKEN`, the builder account's token made as the
-  README's "Before the first run" step 1 says), never written to the shared git config. Every
+  command's environment (the App's one-hour token, minted per call as the README's
+  "Before the first run" step 1 sets up), never written to the shared git config. Every
   `gh` command a skill runs is prefixed `GH_HOST=github.com`, and the helper pins the same host on
   its own calls: an inherited `GH_HOST` would otherwise send a comment or a review to an
   enterprise server nothing approved.
-- On the App path (`builder.app` set) the builder holds no token: `launch-builder` writes `launches/<unit>_r<n>_bin/` outside the repository, holding `superegm-token` (a fresh one-hour token on stdout, `superegm builder-token` with the repo, app id and key variable baked in) and a `gh` shim that mints per call and execs the real `gh` by the absolute path resolved at launch, failing closed when the mint fails.
-  The launched `GH_TOKEN` is the sentinel `superegm-no-token` (no token: the shim overrides it, and a real `gh` reached any other way fails with 401); the orders carry `{{gh}}` in every `gh` call, filled with the shim's path on the App path and the real `gh`'s on the machine-account path, and the allow-list's `gh` prefixes are rewritten to the same path, so a bare `gh` is refused on both.
-  On both paths the builder's git reads none of the owner's configuration: `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` at `/dev/null`, `GIT_SSH_COMMAND=false`, `GIT_ASKPASS` and `SSH_ASKPASS` unset, `GIT_TERMINAL_PROMPT=0`, and the `GIT_CONFIG_KEY_n` pairs carrying the helper reset, `gh auth git-credential` by absolute path, the HTTPS `insteadOf` rewrites and the commit identity; `superegm doctor`'s `environment` line checks exactly that.
+- The builder holds no token (`builder.app`): `launch-builder` writes `launches/<unit>_r<n>_bin/` outside the repository, holding `superegm-token` (a fresh one-hour token on stdout, `superegm builder-token` with the repo, app id and key variable baked in) and a `gh` shim that mints per call and execs the real `gh` by the absolute path resolved at launch, failing closed when the mint fails.
+  The launched `GH_TOKEN` is the sentinel `superegm-no-token` (no token: the shim overrides it, and a real `gh` reached any other way fails with 401); the orders carry `{{gh}}` in every `gh` call, filled with the shim's path, and the allow-list's `gh` prefixes are rewritten to the same path, so a bare `gh` is refused.
+  The builder's git reads none of the owner's configuration: `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` at `/dev/null`, `GIT_SSH_COMMAND=false`, `GIT_ASKPASS` and `SSH_ASKPASS` unset, `GIT_TERMINAL_PROMPT=0`, and the `GIT_CONFIG_KEY_n` pairs carrying the helper reset, `gh auth git-credential` by absolute path, the HTTPS `insteadOf` rewrites and the commit identity; `superegm doctor`'s `environment` line checks exactly that.
 - The builder's push is one script, not a prefix: `Bash(git push origin <branch>:*)` also matches
   `git push origin <branch>:main`, and a prefix entry cannot exclude a refspec. `launch-builder` writes
   `launches/<unit>_r<n>_bin/superegm-push` (mode 0700) beside the `gh` shim; it ignores its arguments and
@@ -130,7 +130,7 @@ call (`--timeout 540` under a 600000 ms limit) and waits for it, so nothing outl
 - `config.owners` lists the logins that may update the base branch (`launch` refuses an empty
   list, a classic restriction naming a login outside it, and a builder token whose login is in
   it); `config.owner_team` (`<org>/<slug>`) is the one team a ruleset's bypass may name, the
-  builder account outside it; `config.pr_block_file` names the file whose text every builder PR
+  builder's App outside it; `config.pr_block_file` names the file whose text every builder PR
   body carries, read from the launch's ref into the prompt under `# PR block`.
 - `git worktree add` refuses a branch another worktree has checked out: `launch-builder` detaches
   the earlier launch's worktree before adding a fresh one, and `clean` removes a unit's worktrees

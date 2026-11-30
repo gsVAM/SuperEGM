@@ -69,7 +69,7 @@ the first typed skill runs it when the file is missing. The steps:
    `calls[]`, each with its `role`, `description`, `model` and `duration_s`;
    `{"count": 0, "calls": []}` when the transcript is missing or the entry has no `session_id`.
 3. Set the branch protection of design section 11 on `<base>`: updates restricted to the owner
-   (the logins in `owners`) with no bypass for the builder account's role and no team but
+   (the logins in `owners`) with no bypass for the builder's App and no team but
    `owner_team`; `superegm/**` protected from force-push and deletion by a ruleset whose
    include pattern is exactly `refs/heads/superegm/**/*` (`refs/heads/superegm/**` matches no
    branch on GitHub). `launch` reads the protection and refuses the first wave without it.
@@ -85,7 +85,7 @@ Three keys carry the launch policy. `owners` is the list of GitHub logins that m
 `<base>`; `init` writes the login `gh api user` returns, and `launch` refuses an empty list, a
 classic restriction naming a login outside it, and a builder token whose login is in it.
 `owner_team` (`<org>/<slug>`, null by default) is the one team a ruleset's bypass may name: it
-must exist and the builder account must not be a member. `pr_block_file` (null by default) is a
+must exist and must not give the builder's App a bypass. `pr_block_file` (null by default) is a
 path relative to the repository root whose text every builder PR body carries, read from the
 launch's ref into the prompt under `# PR block`. Then run `superegm doctor`: one line per
 prerequisite, `ok` or the refusal `launch` would give.
