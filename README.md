@@ -1,6 +1,6 @@
 # SuperEGM
 
-<!-- Modified by SuperEGM (gsVAM), 2026: U01's skeleton filled in by U11; U11's README restructured for the public with diagrams; the 1.2 docs sweep (U29); the 1.2.0 release README: what's new, install from GitHub and why, the setup map, the documentation table.; the inaugural public README (1.2): the pitch, the story, the feature tour, the compact review figure; the Licence paragraph names the restored brainstorming files (U83); the 1.2.1 workflow order, key tables and subsections (U50); the 1.3 release README: the owner's release/1.3 draft rebased onto 1.2.1's sections, tracks and lineage, the sweep, memory and context, the engineering practices, human and agent work kept apart, the view for engineering leaders, what it is not, "Fixed in 1.3" (U118, 1.3 design section 7); the first public README: a description of what it is and how to set it up, the release history, what's-new and fixed-in sections and every version note removed; a quick start; configuration. -->
+<!-- Modified by SuperEGM (gsVAM), 2026: U01's skeleton filled in by U11; U11's README restructured for the public with diagrams; the 1.2 docs sweep (U29); the 1.2.0 release README: what's new, install from GitHub and why, the setup map, the documentation table.; the inaugural public README (1.2): the pitch, the story, the feature tour, the compact review figure; the Licence paragraph names the restored brainstorming files (U83); the 1.2.1 workflow order, key tables and subsections (U50); the 1.3 release README: the owner's release/1.3 draft rebased onto 1.2.1's sections, tracks and lineage, the sweep, memory and context, the engineering practices, human and agent work kept apart, the view for engineering leaders, what it is not, "Fixed in 1.3" (U118, 1.3 design section 7); the first public README: a description of what it is and how to set it up, the release history, what's-new and fixed-in sections and every version note removed; a quick start; configuration; the workflow end to end, with its terms. -->
 
 <p align="center"><img src="docs/assets/logo.png" width="420" alt="SuperEGM: a caped elephant and a masked goldfish"></p>
 
@@ -215,7 +215,7 @@ Builders push under their own GitHub identity, never yours, and open draft pull 
 
 ## The workflow at a glance
 
-The phases, in this order (the brainstorm and the SDLC workflow step belong to one skill, and the post-mortem is a helper command). The yellow steps are the human's.
+From an idea to merged code, in this order. The yellow steps are yours; everything else is done by agents, each checked by another agent that never saw its work being made.
 
 ```mermaid
 flowchart LR
@@ -235,15 +235,63 @@ flowchart LR
   class H1,H2 human
 ```
 
-The approval commit is the one human step between review-spec and the wave: `launch` refuses the first wave until the spec on the base branch hashes to the approval. Integrate may append new units to the spec; they go through plan, review-plan, file and wave again. When the build shows the spec is wrong, `superegm respec` corrects one section in place: a narrowed review of the diff alone, an approval on the same handoff, and only the units the change touches are rebuilt.
+### The words, in plain terms
 
-**Brainstorm.** Before the brainstorm hands the spec over, one fresh subagent reads it as the person who must build it (the builder check) and reports only the questions where a wrong guess matters; the skill answers what the spec already answers, settles the minor ones and marks them as its own calls, and asks you the rest. The visual companion, offered just in time, opens a local browser tab with mockups and diagrams; it binds `127.0.0.1` only and starts only on your yes, and nothing it shows leaves the machine.
+| Term | What it is |
+| --- | --- |
+| **Elephant** | Your own Claude Code session. It has the long memory: it brainstorms with you, drives every phase and remembers every decision. |
+| **Goldfish** | Any fresh, isolated agent: a reviewer, a judge, a foreman, a builder. It starts with no memory of your conversation and sees only what it is handed, so it can judge what the elephant can no longer see. |
+| **Spec** | The design document for one piece of work, in `docs/specs/`: what to build, why, how it should behave, and a final `## Units` list cutting it into buildable pieces. Once approved it is frozen by its sha256 hash. |
+| **Handoff** | One approved spec on its way to being built: everything from its approval to its last merged unit, with its own record in the store. |
+| **Unit** | One buildable piece of the spec, small enough for one builder in one sitting: by default at most 10 files and 16 steps. |
+| **Plan** | A unit's step-by-step recipe, written test-first: for each step, the failing test, then the code that makes it pass. It also names the unit's interfaces, the files it may touch, its risk, its tier and what it waits on. |
+| **Issue** | Where a unit's plan lives once filed: one GitHub issue per unit. It is the builder's whole brief and the place you rule on that unit. |
+| **Tracking issue and board** | One GitHub issue per handoff, with a live table of every unit's state, review round, pull request and cost. |
+| **Wave** | A pass that launches builders for every unit whose dependencies have merged, up to `max_in_flight` at once, then reviews what they push. Waves repeat until every unit has landed. |
+| **Builder** | A goldfish that builds one unit from its issue: a headless Claude Code session in an empty profile, on its own branch, pushing as the SuperEGM GitHub App, never as you. |
+| **TDD** | Test-driven development: the test is written and seen to fail before the code that passes it. Builders commit `test(S2)` before `feat(S2)`, and the order is checked. |
+| **Definition of done (DoD)** | The checklist a unit must meet: files that must exist, commands that must pass, and CI green. The builder pastes the evidence into its pull request; the foreman runs it again itself. |
+| **Head** | The latest commit on a builder's pull request: the exact thing that gets reviewed. A new push is a new head, reviewed again. |
+| **Foreman** | The reviewer in charge of one pull request head. Once CI has finished, it re-runs the definition of done, checks the test-first order and that no test was removed or weakened, seats the review panel, posts one review and returns one word. |
+| **Review panel** | The goldfish that read an artifact together, each with its own lens: design, scope, readiness, structure, code changes, codebase fit, and optionally a GPT reviewer (Astra) from a second vendor. |
+| **Finding** | One problem a reviewer raises, rated **high**, **medium** or **low**. High and medium block; low never does. |
+| **Round and cap** | One pass of review and fixes. Reviews repeat until nothing high or medium is left, or until the round cap (3 by default) asks you to rule. |
+| **Converged / clean** | Nothing high or medium left standing. A clean pull request head also has CI green, its definition of done met and its test order checked. |
+| **Contest** | A builder disagreeing with a finding, with its reason. Contests go to the judges first. |
+| **Judges** | A panel of isolated goldfish, on more than one model, that rules on one question at a time; a panel that does not agree waits for you. |
+| **Ruling** | Your decision, as a `**Ruling:**` comment on the issue or an answer in the inbox: uphold or overrule a finding, one more round, stop, proceed. |
+| **Inbox** | The one list of everything that needs you, asked in plain words with the agent's recommended answer first. |
+| **Store** | The local folder outside your repository where SuperEGM keeps its records: every review round, ruling, launch and the journal. |
+| **Respec** | A correction to an approved spec when the build proves part of it wrong: only that section is re-reviewed, and only the units it touches are rebuilt. |
+| **Integrate** | The last check: the spec is reviewed against everything that was merged, and the handoff closes. |
+| **Track** | One piece of work with a status, an origin and closing evidence, so anyone (or any agent) can see what is done and why. |
+| **Sweep** | A check for stale TODOs, specs and rules-file lines, each confirmed against the code by a fresh agent before it is called stale. |
 
-**SDLC workflow.** Once the spec is written, the brainstorm walks you through the workflow that will review and build it, in order: the reviewers, the instructions and reference documents, the round cap, the mode, the builder's tooling, `superegm doctor`, and the chain. You may skip any area or the whole step.
+### End to end, step by step
 
-**Review spec, plan, review plan, file, wave, integrate.** As described in [How a review works](#how-a-review-works), [How a wave works](#how-a-wave-works) and [The eight phases](#the-eight-phases).
+**1. Brainstorm: you and the elephant.** You describe an idea. The elephant asks the questions that matter, reads your code (with `--team`, a cartographer maps it while an architect, a skeptic and an advocate argue approaches) and writes the spec. Before handing it over, one fresh subagent reads the spec as the person who must build it (the builder check) and reports only the questions where a wrong guess matters; the skill answers what the spec already answers, settles the minor ones and marks them as its own calls, and asks you the rest. The visual companion, offered just in time, opens a local browser tab with mockups and diagrams; it binds `127.0.0.1` only and starts only on your yes, and nothing it shows leaves the machine. *Out:* a spec ending in `## Units`.
 
-**Post-mortem.** One report per handoff, described in [Post-mortem](#post-mortem) below.
+**2. Set up how it will be built.** The brainstorm then walks you through the workflow that will review and build this spec, in order: the reviewers, the instructions and reference documents, the round cap, the mode, the builder's tooling, `superegm doctor`, and the chain. You may skip any area or the whole step. *Out:* a checked `.superegm/config.json`.
+
+**3. Review the spec: goldfish panel, `/superegm:review-spec`.** Reviewers who have never seen your conversation read the spec, each through its own lens, and raise findings. The elephant fixes them and marks each one; a new round reads the fixed spec. *Gate:* nothing high or medium left, or your ruling at the cap. You approve, the spec is frozen at its sha256, and you push the approval commit: no builder starts until the base branch carries exactly those bytes.
+
+**4. Plan: `/superegm:plan`.** The approved spec is cut into units, each with its test-first plan, its scope, its definition of done, its tier and what it is blocked by. The helper checks the dependency graph and refuses a unit that is too big. *Out:* one plan per unit, in the store.
+
+**5. Review the plan: goldfish panel, `/superegm:review-plan`.** Each unit's plan is reviewed against the spec before anything is filed, so a builder never receives a brief the design does not support. *Gate:* every unit converged or ruled.
+
+**6. File: `/superegm:file`.** A dry run shows you every issue it is about to create; on your yes it files one GitHub issue per unit, links them with blocked-by, and opens the tracking issue with its board. *Out:* the plan, readable by anyone on GitHub.
+
+**7. Wave, building: builders, `/superegm:wave`.** For every unit whose blockers have merged, a builder starts in its own worktree and branch. It works its plan step by step, test first, checks its own work before it pushes, and opens a draft pull request with the evidence for each definition-of-done item. If it is blocked, it says why on the issue and stops instead of guessing.
+
+**8. Wave, reviewing: the foreman.** When CI has finished on a head, a foreman reviews it: it re-runs the definition of done, checks the test order and the test delta, and seats the review panel. It posts one review on the pull request and returns one word. **Clean:** the unit waits for your merge. **Revise:** the builder gets the review and fixes it in a new round. **Contested:** the judges rule first, then you if they split. **Cap reached:** you choose one more round or stop.
+
+**9. Merge: you.** The inbox brings you every clean pull request. You read it and merge it, or say yes in the inbox. Each merge unblocks the units that were waiting on it, and the next wave launches them.
+
+**10. Integrate: `/superegm:integrate`.** Once every unit has landed, the spec is reviewed against everything that was merged. Anything missing becomes new units that go round plan, review, file and wave again. The handoff closes, its track is marked done with its evidence, and a post-mortem reports where the rounds, the findings and your time went.
+
+**11. Learn and tidy: `/superegm:retro` and `/superegm:sweep`.** The retro turns the post-mortem's lessons into edits for the next spec, one yes at a time. The sweep finds the TODOs, specs and rules-file lines this build made stale.
+
+When the build shows the spec itself is wrong, `superegm respec` corrects one section in place: a narrowed review of the diff alone, an approval on the same handoff, and only the units the change touches are rebuilt. The details of each mechanism are in [How a review works](#how-a-review-works), [How a wave works](#how-a-wave-works), [The eight phases](#the-eight-phases) and [Post-mortem](#post-mortem).
 
 ### Instructions and reference documents
 
