@@ -36,30 +36,43 @@ in `.superegm/config.json`; the sweep file is `<artifacts_dir>/sweep/<sweep id>.
    divided by 20, rounded up, and the cut line as the helper printed it. Ask once whether to go on. If the owner declines,
    or the count is 0, dispatch no sweeper, make no worktree (no worktree added), close the card (Step 6) and stop.
 
-## Step 2: the `HEAD` worktree
+## Step 2: the scratch folder and the `HEAD` worktree
 
-Add a detached worktree of `HEAD` under `${TMPDIR:-/tmp}`, so the sweepers read the committed code and never the owner's
-working tree:
+1. Make a scratch folder of this sweep's own under `${TMPDIR:-/tmp}`:
+   `mktemp -d "${TMPDIR:-/tmp}/superegm-sweep-<sweep id>.XXXXXX"`. It prints the folder's absolute path, `<scratch>`
+   below. The sweep id alone is not unique, since every repository's store numbers its sweeps from 1 each day, and two
+   sweeps must never share a worktree or an answers file. Use that absolute path, never `${TMPDIR:-/tmp}` itself, in every
+   command, prompt and file below: a Write call and a single-quoted argument expand no variable, and a sweeper cannot.
+2. Add a detached worktree of `HEAD` in it, so the sweepers read the committed code and never the owner's working tree,
+   and hook-free, so that no hook the repository configures runs in the checkout (it could change the checkout or write
+   elsewhere):
 
-    git worktree add --detach "${TMPDIR:-/tmp}/superegm-sweep-<sweep id>" HEAD
+       GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false git worktree add --detach '<scratch>/worktree' HEAD
 
-Its path is `<worktree>` below. The batches' answers files go beside the worktree, never inside it:
-`${TMPDIR:-/tmp}/superegm-sweep-<sweep id>-<k>.txt` for batch `k`.
+   If it fails, show its message, dispatch no sweeper, close the card (Step 6) and stop.
+
+The worktree is `<scratch>/worktree`. The batches' answers files go beside the worktree, never inside it:
+`<scratch>/batch-<k>.txt` for batch `k`.
 
 ## Step 3: the batches
 
 Cut the candidate ids of the sweep file's `candidates` key, in order, into batches of up to 20. For each batch, dispatch
 one `superegm:sweeper` on `reviewers.model` at `reviewers.effort` (`.superegm/config.json`; `SUPEREGM_GOLDFISH_MODEL` and
 `SUPEREGM_GOLDFISH_EFFORT` override them for the session, and `inherit` passes nothing, as the review dispatches do).
-The prompt names the worktree's path, the sweep file's path and the batch's candidate ids, and nothing else. The batches
-may be dispatched together.
+The prompt names the worktree's path, the sweep file's path and the batch's candidate ids, as absolute paths, and nothing
+else. The batches may be dispatched together.
+
+Meet a sweeper dispatch that fails, times out or returns no answer line by dispatching that batch once more; if that
+fails too, the batch is left unrecorded, its candidates stay unanswered, and the sweep goes on with the other batches.
 
 A sweeper's reply is one line per candidate, `<candidate id> | stale|still true|unsure | <evidence>`, then a closing
 `saw:` line. For each reply:
 
 1. Write its lines before the `saw:` line, answer lines only, to the batch's answers file beside the worktree; the `saw:`
-   line is never in it. A reply that has no `saw:` line is recorded as exposed.
-2. Isolation is `clean` when the `saw:` line says `saw: none`, otherwise `exposed:<what the saw: line names>`.
+   line is never in it.
+2. Isolation is `clean` when the `saw:` line says `saw: none`; `exposed:no saw: line` when the reply has no `saw:` line
+   or its `saw:` line has no text after the colon (`sweep record` refuses an `exposed:` with nothing after it); otherwise
+   `exposed:<the text of the saw: line>`, on one line with its single quotes dropped.
 3. Record it: `superegm sweep record --sweep '<sweep id>' --answers '<answers file>' --isolation '<clean|exposed:…>'
    --runcard '<card>'`.
 
@@ -75,7 +88,8 @@ A sweeper's reply is one line per candidate, `<candidate id> | stale|still true|
 
 ## Step 4: remove the worktree
 
-When every batch is recorded, or the sweep ends: `git worktree remove "${TMPDIR:-/tmp}/superegm-sweep-<sweep id>"`.
+When every batch is recorded or left unanswered, or the sweep ends: `git worktree remove '<scratch>/worktree'`. If that
+fails, say so and name the path for the owner.
 
 ## Step 5: the report
 
@@ -101,4 +115,5 @@ refusal that ended it.
 The sweep changes nothing in the repository: it prints its suggestions and ends. It makes no edit, deletion, commit or
 push, and opens, edits, comments on or closes no issue or pull request; whatever the owner decides to do with a stale row
 is the owner's, typed afterwards. The helper is the store's only writer, and the only scratch the skill makes is the
-`HEAD` worktree and the answers files under `${TMPDIR:-/tmp}`, the worktree removed before the report.
+scratch folder under `${TMPDIR:-/tmp}` with the `HEAD` worktree and the answers files in it, the worktree removed before
+the report.
