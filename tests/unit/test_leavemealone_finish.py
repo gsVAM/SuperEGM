@@ -532,3 +532,12 @@ def test_data_notices_list_amendments(path):
   # L36: the brief's `# Amendments` section leaves the machine through the Astra lane, before `# Prior round`, and both data notices list it; text: the file's text
   text = (ROOT / path).read_text(encoding="utf-8")
   assert "# Amendments" in text and text.index("# Amendments") < text.index("# Prior round")
+
+
+def test_handoff_config_matches_1_3():
+  # the stall default 60 in the example and the table; the mode row's 1.2.0 fallback (#255 astra-5-2); the escalation row's exclusions (#255 change-review-5-1); text, rows: handoff_config.md and its table rows by key
+  text = (ROOT / "skills/plan/references/handoff_config.md").read_text(encoding="utf-8")
+  rows = {m.group(1): m.group(0) for m in re.finditer(r"^\| `([^`]+)` \|.*$", text, re.MULTILINE)}
+  assert '"stall_minutes": 60' in text and rows["builder.stall_minutes"].startswith("| `builder.stall_minutes` | `60` |")
+  assert "1.2.0" in rows["mode"] and "`config.mode`" in rows["mode"]
+  assert all(s in rows["builder.escalate_after"] for s in ("merge rounds", "not-run", "owner", "proceed", "ruling"))
