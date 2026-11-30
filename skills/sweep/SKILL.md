@@ -95,3 +95,10 @@ The helper has also written `<artifacts_dir>/sweep/<sweep id>.md`, the same tabl
 
 `superegm runcard close '<card>'`, on every path out: after the report, after a decline or an empty sweep, after a
 refusal that ended it.
+
+## What it never does
+
+The sweep changes nothing in the repository: it prints its suggestions and ends. It makes no edit, deletion, commit or
+push, and opens, edits, comments on or closes no issue or pull request; whatever the owner decides to do with a stale row
+is the owner's, typed afterwards. The helper is the store's only writer, and the only scratch the skill makes is the
+`HEAD` worktree and the answers files under `${TMPDIR:-/tmp}`, the worktree removed before the report.
