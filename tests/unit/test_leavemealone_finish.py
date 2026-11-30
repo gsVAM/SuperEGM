@@ -493,3 +493,15 @@ def test_readme_carries_1_3_and_1_2_1():
             "| `builder.precheck_attempts` | `3` |", "developers.googleblog.com/agent-distraction", "13%", "94%", "83%",
             "70% more steps, 77% more tokens and 105% more wait time", "more than 95%"):
     assert s in readme, s
+
+
+def test_readme_matches_what_1_3_ships():
+  # the sweep reads TODOs, specs and rules files; tracks have the spec's kinds, no wave track, and a closed handoff's evidence; the bot-commit count is N twice; a builder stalls after 60 minutes; a head's proceed names its head
+  readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+  for absent in ("TODOs, plans", "plans and specs", "for 30 minutes", "A release, a wave,", '"Wave ', "with the merged pull requests as evidence",
+                 "A `**Ruling:** proceed — <reason>` ends any review"):
+    assert absent not in readme, absent
+  assert "TODOs, specs and rules files" in readme and "`closed <YYYY-MM-DD>; <k> units landed, <m> not`" in readme
+  assert "`release`, `handoff`, `unit`, `respec`, `fix`, `feature`, `redesign` or `other`" in readme
+  assert readme.count("1.3 was cut, N ") == 2 and "no new commit for 60 minutes" in readme
+  assert "`**Ruling:** proceed <sha7> — <reason>`" in readme
