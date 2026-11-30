@@ -525,3 +525,10 @@ def test_docs_name_what_1_3_adds(path, needles):
   # both documents cover the retro, the sweep, tracks, the builder's push script and doctor's managed: line; README.md names the owner's **Note:** form and the edited-comment rule; docs/claude.md names the sweeper adapter and the push entry; text: the file's text
   text = " ".join((ROOT / path).read_text(encoding="utf-8").split())
   assert all(n in text for n in needles), [n for n in needles if n not in text]
+
+
+@pytest.mark.parametrize("path", ["docs/privacy.md", "resources/astra_lane.md"])
+def test_data_notices_list_amendments(path):
+  # L36: the brief's `# Amendments` section leaves the machine through the Astra lane, before `# Prior round`, and both data notices list it; text: the file's text
+  text = (ROOT / path).read_text(encoding="utf-8")
+  assert "# Amendments" in text and text.index("# Amendments") < text.index("# Prior round")
