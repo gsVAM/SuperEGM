@@ -3,7 +3,7 @@ Copyright 2026 Google LLC.
 SPDX-License-Identifier: Apache-2.0
 -->
 <!-- Modified by the elephant-goldfish-model Astra fork (gsVAM), 2026: fork install commands, Astra lane section, panel stage order. -->
-<!-- Modified by SuperEGM (gsVAM), 2026: the platform facts of design section 4 in SuperEGM's names; EGM's install, stage, review-orchestrator and environment-variable text removed; the Astra head lane's foreground exception (U17); the store layout of one directory per handoff (U20); the 1.2 docs sweep: the driver role, the fleet, the builder's plugins, servers and effort, the accept below the cap and agent teams (U29); the 1.2.1 docs sweep: repository instructions, the chain and the inbox's answers in words (U50); the 1.3 docs: the sweeper adapter, the builder's `superegm-push` and what reaches its prompt, doctor's `managed:` line, tracks, the sweep and the retro (U118, 1.3 design section 7). -->
+<!-- Modified by SuperEGM (gsVAM), 2026: the platform facts of design section 4 in SuperEGM's names; EGM's install, stage, review-orchestrator and environment-variable text removed; the Astra head lane's foreground exception (U17); the store layout of one directory per handoff (U20); the 1.2 docs sweep: the driver role, the fleet, the builder's plugins, servers and effort, the accept below the cap and agent teams (U29); the 1.2.1 docs sweep: repository instructions, the chain and the inbox's answers in words (U50); the 1.3 docs: the sweeper adapter, the builder's `superegm-push` and what reaches its prompt, doctor's `managed:` line, the plan PR's `--admin` merge, tracks, the sweep and the retro (U118, 1.3 design section 7). -->
 
 # Claude Code: the platform facts
 
@@ -184,6 +184,16 @@ call (`--timeout 540` under a 600000 ms limit) and waits for it, so nothing outl
   request head the wave asks it as the fifth decision point, `decision open --point 5` (options
   `accept` and `revise`), and the ruling names that decision, `review rule --ruling accept --owner
   --decision <id>`, refused without it.
+
+## The plan's pull request and the merge
+
+- A spec's approval commit reaches the base branch before the first wave: `launch` refuses until the spec on
+  the base branch hashes to the approval. When the spec travels in a pull request (the plan PR), the owner
+  merges it first, and where the base ruleset restricts updates to `config.owners` that merge is the admin
+  bypass, `gh pr merge --admin`, which the owner runs; its CI must pass first, and a trimmed
+  `reviewers.spec` panel is refused when the config is written, not first in CI. A unit's pull request is
+  merged through the inbox, which runs `gh pr ready <n>` for a draft and then `gh pr merge --admin` once the
+  owner says yes, with `--match-head-commit`.
 
 ## Tracks, the sweep and the retro
 
