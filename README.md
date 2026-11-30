@@ -1,6 +1,6 @@
 # SuperEGM
 
-<!-- Modified by SuperEGM (gsVAM), 2026: U01's skeleton filled in by U11; U11's README restructured for the public with diagrams; the 1.2 docs sweep (U29); the 1.2.0 release README: what's new, install from GitHub and why, the setup map, the documentation table.; the inaugural public README (1.2): the pitch, the story, the feature tour, the compact review figure; the Licence paragraph names the restored brainstorming files (U83); the 1.2.1 workflow order, key tables and subsections (U50); the 1.3 release README: the owner's release/1.3 draft rebased onto 1.2.1's sections, tracks and lineage, the sweep, memory and context, the engineering practices, human and agent work kept apart, the view for engineering leaders, what it is not, "Fixed in 1.3" (U118, 1.3 design section 7); the first public README: a description of what it is and how to set it up, the release history, what's-new and fixed-in sections and every version note removed. -->
+<!-- Modified by SuperEGM (gsVAM), 2026: U01's skeleton filled in by U11; U11's README restructured for the public with diagrams; the 1.2 docs sweep (U29); the 1.2.0 release README: what's new, install from GitHub and why, the setup map, the documentation table.; the inaugural public README (1.2): the pitch, the story, the feature tour, the compact review figure; the Licence paragraph names the restored brainstorming files (U83); the 1.2.1 workflow order, key tables and subsections (U50); the 1.3 release README: the owner's release/1.3 draft rebased onto 1.2.1's sections, tracks and lineage, the sweep, memory and context, the engineering practices, human and agent work kept apart, the view for engineering leaders, what it is not, "Fixed in 1.3" (U118, 1.3 design section 7); the first public README: a description of what it is and how to set it up, the release history, what's-new and fixed-in sections and every version note removed; a quick start. -->
 
 <p align="center"><img src="docs/assets/logo.png" width="420" alt="SuperEGM: a caped elephant and a masked goldfish"></p>
 
@@ -15,11 +15,29 @@
   <img src="https://img.shields.io/badge/licence-Apache--2.0%20%2B%20MIT-blue" alt="Licence: Apache-2.0 and MIT">
 </p>
 
-<p align="center"><a href="#why-it-exists">Why</a> · <a href="#memory-and-context-the-elephant-and-the-goldfish">Memory</a> · <a href="#what-it-feels-like">What it feels like</a> · <a href="#engineering-practices-enforced-not-suggested">Practices</a> · <a href="#human-work-and-agent-work-kept-apart">Agent identity</a> · <a href="#lineage-every-piece-of-work-is-a-track">Tracks</a> · <a href="#staleness-the-sweep">Sweep</a> · <a href="#for-engineering-leaders">For leaders</a> · <a href="#install">Install</a> · <a href="#before-the-first-run">Setup</a> · <a href="#documentation">Docs</a></p>
+<p align="center"><a href="#quick-start">Quick start</a> · <a href="#why-it-exists">Why</a> · <a href="#memory-and-context-the-elephant-and-the-goldfish">Memory</a> · <a href="#what-it-feels-like">What it feels like</a> · <a href="#engineering-practices-enforced-not-suggested">Practices</a> · <a href="#human-work-and-agent-work-kept-apart">Agent identity</a> · <a href="#lineage-every-piece-of-work-is-a-track">Tracks</a> · <a href="#staleness-the-sweep">Sweep</a> · <a href="#for-engineering-leaders">For leaders</a> · <a href="#install">Install</a> · <a href="#before-the-first-run">Setup</a> · <a href="#documentation">Docs</a></p>
 
 SuperEGM turns Claude Code into a small, disciplined software team that works in your GitHub repository. You describe an idea. A team of agents brainstorms it with you. Reviewers who have never seen your conversation pick the design apart until it holds. The approved design becomes one GitHub issue per unit of work, and fresh builders work those issues in parallel: test first, each on its own branch, each opening its own pull request under the team's own GitHub identity, never yours. Every pull request is reviewed again, against the design and against CI, before it reaches you.
 
 Then you merge. Only you can.
+
+## Quick start
+
+**You need** Claude Code, `git`, the GitHub CLI (`gh`) logged in, `python3`, and a GitHub repository you own with CI on pull requests.
+
+1. **Install** the plugin from this repository's marketplace:
+
+   ```sh
+   claude plugin marketplace add gsVAM/superegm
+   claude plugin install superegm@superegm
+   ```
+
+2. **Set up the repository once** (about 15 minutes; [Before the first run](#before-the-first-run) has every step): register a GitHub App for the builders, create an empty profile for them, protect your base branch so only you can update it, and make sure CI runs on `pull_request`. Then run `superegm doctor`: one line per prerequisite, `ok` or what to fix.
+3. **Describe an idea** in Claude Code in that repository. The brainstorm turns it into a written design that ends in a list of units of work.
+4. **Run the phases**, one command each: `/superegm:review-spec`, `/superegm:plan`, `/superegm:review-plan`, `/superegm:file`, `/superegm:wave`. Builders open draft pull requests; each one is reviewed before it reaches you.
+5. **Merge** the pull requests that come back clean. Nothing merges without you.
+
+[Your first project](#your-first-project) walks the same path in more detail.
 
 ## Why it exists
 
