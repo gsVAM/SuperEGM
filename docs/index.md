@@ -28,7 +28,7 @@ questions the judges could not settle. Nothing is merged by a machine.
 | --- | --- |
 | [Getting started](getting_started.md) | Install, the by-hand setup `superegm init` prints, the eight phases in order. |
 | [Claude Code](claude.md) | The platform facts the plugin relies on: adapters, hooks, headless builders, tokens, worktrees. |
-| [FAQ](faq.md) | Modes, the builder account, the judges, what stays human. |
+| [FAQ](faq.md) | Modes, the builder's GitHub App, the judges, what stays human. |
 | [Privacy](privacy.md) | What leaves the machine, to GitHub and to OpenAI, and the knobs that stop it. |
 | [Releases](releases.md) | Versioning, `prepare_release.py`, the archive and its checksum. |
 | [Shared runtime resources](../resources/README.md) | The review standards and execution rules the runtime reads. |

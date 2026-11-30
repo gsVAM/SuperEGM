@@ -25,12 +25,12 @@ foreman, only by the elephant.
 they cannot merge; the branch protection lets only the owner update the base branch; the wave
 ends with merge-ready drafts and a report, and `integrate` runs after the owner has merged.
 
-#### Q: What is the builder account?
+#### Q: What is the builder identity?
 
 **A**: The GitHub identity under which every builder session pushes its unit branch and opens its draft pull request:
 a GitHub App (README step 1 says how to register it; see the next question). Its comments on an
-issue are never taken for the owner's: a `**Ruling:**` written by the builder account rules
-nothing, and a close by the builder account is a decision point, not a stop.
+issue are never taken for the owner's: a `**Ruling:**` written by the builder's App rules
+nothing, and a close by the builder's App is a decision point, not a stop.
 
 #### Q: How does the builder's GitHub App work?
 
