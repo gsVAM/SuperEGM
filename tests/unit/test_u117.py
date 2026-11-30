@@ -13,6 +13,21 @@ def text(path):
   return (ROOT / path).read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("needle", [
+    "runcard open --skill sweep --artifact store", "sweep candidates", "--max <n>", "sweep record --sweep",
+    "--isolation", "superegm:sweeper", "reviewers.model", "reviewers.effort", "up to 20",
+    "If the owner declines", "no worktree added", "runcard close", "${TMPDIR:-/tmp}", "git worktree add --detach", "git worktree remove",
+    "the worktree's path, the sweep file's path and the batch's candidate ids", "beside the worktree", "answer lines only", "saw:",
+    "once more", "drops the lines the refusal names and records the rest again", "until `sweep record` accepts", "names no answer line",
+    "delete the TODO", "update the line", "mark the spec abandoned", "unsure", "still true", "unanswered",
+])
+def test_sweep_skill_drives_the_helper(needle):
+  # the card on store, candidates with the owner's --max, the dispatch count asked once (declined: nothing dispatched, no worktree
+  # added, the card closed), the HEAD worktree added, named in each dispatch and removed, record per batch (a refusal that names no
+  # answer line ends the sweep: the worktree removed, the card closed, the refusal shown), the report, then the card closed
+  assert needle in " ".join(text("skills/sweep/SKILL.md").split())
+
+
 def test_sweep_is_typed_only():
   # using-superegm lists /superegm:sweep under "## Typed only", before "## May be auto-invoked"
   typed = text("skills/using-superegm/SKILL.md").split("## Typed only", 1)[1].split("## May be auto-invoked", 1)[0]
