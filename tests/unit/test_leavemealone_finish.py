@@ -541,3 +541,10 @@ def test_handoff_config_matches_1_3():
   assert '"stall_minutes": 60' in text and rows["builder.stall_minutes"].startswith("| `builder.stall_minutes` | `60` |")
   assert "1.2.0" in rows["mode"] and "`config.mode`" in rows["mode"]
   assert all(s in rows["builder.escalate_after"] for s in ("merge rounds", "not-run", "owner", "proceed", "ruling"))
+
+
+@pytest.mark.parametrize("path", ["docs/faq.md", "resources/review_panels.md"])
+def test_head_cap_never_offers_accept(path):
+  # #255 astra-5-3: at a head review's cap the choice is one more round or stop, never accept; text: the file's text, whitespace folded
+  text = " ".join((ROOT / path).read_text(encoding="utf-8").split())
+  assert "never accept" in text
