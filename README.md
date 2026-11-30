@@ -454,7 +454,7 @@ SuperEGM is a way to let agents do a large share of the building without giving 
 
 ## Built by SuperEGM
 
-SuperEGM is built with SuperEGM, and its own records are the only numbers this README quotes about it. Every design in [docs/specs/](docs/specs/) went through the workflow described here: brainstormed, reviewed by isolated reviewers until it converged, cut into units filed as GitHub issues, built test-first by fresh builders under the SuperEGM GitHub App, reviewed head by head, and merged by its owner. The issues, pull requests and review comments are public in this repository.
+SuperEGM is built with SuperEGM, and its own records are the only numbers this README quotes about it. Every design in [docs/specs/](https://github.com/gsVAM/superegm/tree/main/docs/specs) went through the workflow described here: brainstormed, reviewed by isolated reviewers until it converged, cut into units filed as GitHub issues, built test-first by fresh builders under the SuperEGM GitHub App, reviewed head by head, and merged by its owner. The issues, pull requests and review comments are public in this repository.
 
 > **What this README does not claim.** Tracks and the sweep have no field measurements yet, and nothing here quotes someone else's numbers as SuperEGM's result. Where a figure appears, it comes from SuperEGM's own build records or from the cited source, and says which.
 
@@ -676,7 +676,7 @@ SuperEGM has no hosted service and sends no telemetry. Three things leave your m
 | [FAQ](docs/faq.md) | You have a question about merging, the builder's GitHub App, leaving it running, or reviews that do not converge |
 | [Privacy](docs/privacy.md) | You need to know what leaves your machine, and to whom |
 | [Releases](docs/releases.md) | You are cutting or verifying a release |
-| [The designs](docs/specs/) | You want the full design of any part: every unit and every amendment, as reviewed and approved |
+| [The designs](https://github.com/gsVAM/superegm/tree/main/docs/specs) | You want the full design of any part: every unit and every amendment, as reviewed and approved |
 | [Index](docs/index.md) | You want everything else, including the shared runtime resources |
 
 ## Licence
