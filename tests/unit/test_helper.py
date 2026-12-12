@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by the elephant-goldfish-model Astra fork (gsVAM), 2026.
-# Modified by SuperEGM (gsVAM), 2026: renamed from test_egm_handoff.py; helper and skill paths under skills/plan and skills/wave; approve_spec's runcards and init.steps() (U32); the `units` key of the config `init` writes (U42); the expected config and approval-entry key sets take `review` and `rounds` (U36); the approval-entry key set takes `triage` (U39); `phase` registers `next` (U43); the approve_spec, prepare and launch_builder `WRITES` pins and the `instructions` config key (U37); the `WRITES` map gains `decision` with the `file` kind (U96); the `driver` module writes `tick` and `chain` (U44); the `WRITES` map gains `builder_setup` (U59); the `WRITES` map gains `phase` with the `file` kind (U69); the `WRITES` map gains `precheck`, which writes nothing (U67); `approve_spec` writes `reviewers` copies (U76); `approve_spec` gains the `file` kind and `respec` writes `file` (U85).
+# Modified by SuperEGM (gsVAM), 2026: renamed from test_egm_handoff.py; helper and skill paths under skills/plan and skills/wave; approve_spec's runcards and init.steps() (U32); the `units` key of the config `init` writes (U42); the expected config and approval-entry key sets take `review` and `rounds` (U36); the approval-entry key set takes `triage` (U39); `phase` registers `next` (U43); the approve_spec, prepare and launch_builder `WRITES` pins and the `instructions` config key (U37); the `WRITES` map gains `decision` with the `file` kind (U96); the `driver` module writes `tick` and `chain` (U44); the `WRITES` map gains `builder_setup` (U59); the `WRITES` map gains `phase` with the `file` kind (U69); the `WRITES` map gains `precheck`, which writes nothing (U67); `approve_spec` writes `reviewers` copies (U76); `approve_spec` gains the `file` kind and `respec` writes `file` (U85); init's step 1 points to docs/setup.md.
 
 """U03's tests: the helper package, the store, run cards, the gating, init, the body
 parsers, the schemas, the renames and the removals; EGM's tests of the shared names."""
@@ -458,7 +458,7 @@ def test_init_writes_the_config_with_every_key_and_refuses_another_base(tmp_path
   harness = Harness(capsys)
   harness.gh.extend("api", lambda args, cwd, token=None: (0, "octocat\n", "") if args[1:] == ["user", "-q", ".login"] else (1, "", "unexpected"))
   code, out = harness.run("init", "--artifacts-dir", str(tmp_path / "store"))
-  assert code == 0 and '1. Register the builder\'s GitHub App as README.md, "Before the first run" step 1 says' in out
+  assert code == 0 and '1. Register the builder\'s GitHub App as docs/setup.md, "Before the first run" step 1 says' in out
   assert "builder.app" in out and "SUPEREGM_BUILDER_TOKEN" not in out and "fine-grained" not in out and "Contents read" not in out
   assert "branch protection" in out and "config.owners" in out and out.rstrip().splitlines()[-1] == "then run `superegm doctor`"
   config = json.loads((repo / ".superegm/config.json").read_text(encoding="utf-8"))

@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by the elephant-goldfish-model Astra fork (gsVAM), 2026.
-# Modified by SuperEGM (gsVAM), 2026: U05's tests of graph, scan, decide and the plan skill; EGM's moved tests re-pointed at the spec-section-9.1 plan; U29's `width:` line, amendment 9's scan values, the split rules and the 1.2 docs sweep; the bytes case and the pins quoting 1.2's limits updated (U42); the optional-fields pins name `Corrected` (U90).
+# Modified by SuperEGM (gsVAM), 2026: U05's tests of graph, scan, decide and the plan skill; EGM's moved tests re-pointed at the spec-section-9.1 plan; U29's `width:` line, amendment 9's scan values, the split rules and the 1.2 docs sweep; the bytes case and the pins quoting 1.2's limits updated (U42); the optional-fields pins name `Corrected` (U90); README checks read the landing page and the docs pages its sections moved to.
 
 """U05's tests: `graph --plan`, `scan`, `decide`, the body parsers' Step defaults and
 the `plan` skill's prose; EGM's graph/scan tests, moved here by U03, re-pointed."""
@@ -13,7 +13,7 @@ from superegm.body import MARKER_RE, fill_numbers
 from superegm.graph import BODY_TEMPLATE
 from superegm.scan import scan_text
 
-from conftest import REPO, set_config
+from conftest import REPO, readme_text, set_config
 
 ROOT = Path(__file__).resolve().parents[2]
 FENCE = chr(96) * 3
@@ -799,4 +799,5 @@ DOCS = [("docs/claude.md", n, True) for n in (
 
 @pytest.mark.parametrize("path, needle, present", DOCS, ids=[f"{Path(p).name}:{n[:30]}" for p, n, _ in DOCS])
 def test_the_1_2_docs_sweep(path, needle, present):
-  assert (needle in (ROOT / path).read_text(encoding="utf-8")) is present, (path, needle)
+  text = readme_text() if path == "README.md" else (ROOT / path).read_text(encoding="utf-8")
+  assert (needle in text) is present, (path, needle)

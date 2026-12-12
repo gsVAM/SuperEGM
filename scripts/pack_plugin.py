@@ -1,7 +1,7 @@
 # Copyright 2026 Google LLC.
 # SPDX-License-Identifier: Apache-2.0
 # Modified by SuperEGM (gsVAM), 2026: one host, the allow-list of section 15 and the three-file hook rule;
-# three-file hook rule, hook hash, effects checks; the inbox skill (U23); the driver skill (U24); the inbox typed (U72); the brainstorming companion scripts packed (U83); the retro skill (U87); the sweep skill (U117, 1.3 design section 5.1).
+# three-file hook rule, hook hash, effects checks; the inbox skill (U23); the driver skill (U24); the inbox typed (U72); the brainstorming companion scripts packed (U83); the retro skill (U87); the sweep skill (U117, 1.3 design section 5.1); the docs pages the README's sections moved to.
 
 """Build the runtime folder and a reproducible ZIP without development files."""
 
@@ -26,6 +26,9 @@ SHARED = (
     "skills/*/references/*.json", "agents/*.md", "resources/*.md",
     "resources/document_standards/*.md", "docs/index.md", "docs/getting_started.md",
     "docs/claude.md", "docs/faq.md", "docs/privacy.md", "docs/releases.md",
+    "docs/why.md", "docs/memory-and-context.md", "docs/tour.md", "docs/workflow.md", "docs/practices.md",
+    "docs/identity.md", "docs/tracks-and-sweep.md", "docs/leaders.md", "docs/setup.md",
+    "docs/configuration.md", "docs/skills.md", "docs/credits.md",
     "docs/assets/*.svg", "docs/assets/*.png",
     "hooks/hooks.json", "hooks/run-hook.cmd", "hooks/session-start",
     ".claude-plugin/plugin.json", ".claude-plugin/icon.png",
@@ -48,6 +51,9 @@ REQUIRED_SHARED = (
     "hooks/hooks.json", "hooks/run-hook.cmd", "hooks/session-start",
     "docs/index.md", "docs/getting_started.md", "docs/claude.md", "docs/faq.md",
     "docs/privacy.md", "docs/releases.md",
+    "docs/why.md", "docs/memory-and-context.md", "docs/tour.md", "docs/workflow.md", "docs/practices.md",
+    "docs/identity.md", "docs/tracks-and-sweep.md", "docs/leaders.md", "docs/setup.md",
+    "docs/configuration.md", "docs/skills.md", "docs/credits.md",
     "resources/README.md", "resources/execution_instructions.md",
     "skills/draft/references/design_doc.md",
     "skills/plan/scripts/superegm.py",

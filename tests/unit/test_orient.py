@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: the orient subcommand's tests (spec section 9.3); the store kinds under a legacy store and the map read through the resolved handoff (U20).
+# Added by SuperEGM (gsVAM), 2026: the orient subcommand's tests (spec section 9.3); the store kinds under a legacy store and the map read through the resolved handoff (U20); the skills list is read from docs/skills.md, where the README's list moved.
 
 """Orient: the store kinds, the names rule, the extractor on the fixture tree, the projection on
 the fixture graph, the trimming sequence, the export, the graphify build against a fake CLI, the
@@ -277,4 +277,4 @@ def test_callers_skill_and_reference_texts():
     assert needle in ref, needle
   for body in (plan, rp, skill.split("---", 2)[2]):
     assert len(body.encode("utf-8")) <= 24_000
-  assert "- `/superegm:orient`: " in (ROOT / "README.md").read_text(encoding="utf-8")
+  assert "- `/superegm:orient`: " in (ROOT / "docs/skills.md").read_text(encoding="utf-8")

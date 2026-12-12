@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: U83
+# Added by SuperEGM (gsVAM), 2026: U83; the Licence paragraph is read from docs/credits.md, where the README's Licence section moved.
 
 """U83 (spec 1.2.1 section 3.7): the builder check and the visual companion restored from superpowers 7.0.0 into
 skills/brainstorming/: the restored files, the loopback-only keyed server, the skill's three piles and offer, the
@@ -192,8 +192,8 @@ def test_pack_holds_the_scripts(tmp_path):
 
 
 def test_licence_lists_the_restored_notices():
-  # every restored file carrying the provenance notice is named in the README Licence paragraph
-  readme = (ROOT / "README.md").read_text(encoding="utf-8")
+  # every restored file carrying the provenance notice is named in the Licence paragraph (docs/credits.md)
+  readme = (ROOT / "docs/credits.md").read_text(encoding="utf-8")
   paragraph = next(p for p in readme.split("\n\n") if p.startswith("**Licence.**"))
   restored_with_notice = {f"skills/brainstorming/{path}" for path in (*SHA_7_0_0, *EDITED)
                           if "modified by SuperEGM (gsVAM), 2026: " in (ROOT / "skills/brainstorming" / path).read_text(encoding="utf-8")}
@@ -203,11 +203,11 @@ def test_licence_lists_the_restored_notices():
 
 @pytest.mark.parametrize("path", MOVED)
 def test_moved_sections_carry_the_notice_and_are_licensed(path):
-  # a section moved word for word out of the MIT SKILL.md carries the 7.0.0 notice and is named in the README Licence paragraph
+  # a section moved word for word out of the MIT SKILL.md carries the 7.0.0 notice and is named in the Licence paragraph (docs/credits.md)
   text = (ROOT / "skills/brainstorming" / path).read_text(encoding="utf-8")
   assert text.startswith("<!-- From superpowers 7.0.0 (MIT); modified by SuperEGM (gsVAM), 2026: moved verbatim from SKILL.md's ")
   assert "(U83)" in text.splitlines()[0]
-  readme = (ROOT / "README.md").read_text(encoding="utf-8")
+  readme = (ROOT / "docs/credits.md").read_text(encoding="utf-8")
   paragraph = next(p for p in readme.split("\n\n") if p.startswith("**Licence.**"))
   assert f"skills/brainstorming/{path}" in set(re.findall(r"`([^`]+)`", paragraph))
 

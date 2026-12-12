@@ -1,6 +1,6 @@
 <!-- Copyright 2026 Google LLC. SPDX-License-Identifier: Apache-2.0 -->
 <!-- Modified by the elephant-goldfish-model Astra fork (gsVAM), 2026: Astra lane section, fork issue tracker. -->
-<!-- Modified by SuperEGM (gsVAM), 2026: what SuperEGM sends to GitHub and to OpenAI, the builder account's token, the store and the config keys that bound it; the 1.2.1 statements on instruction files and the visual companion (U50); the head brief's `# Amendments` section listed beside `# Prior round` (U118, L36, 1.3 design section 7). -->
+<!-- Modified by SuperEGM (gsVAM), 2026: what SuperEGM sends to GitHub and to OpenAI, the builder account's token, the store and the config keys that bound it; the 1.2.1 statements on instruction files and the visual companion (U50); the head brief's `# Amendments` section listed beside `# Prior round` (U118, L36, 1.3 design section 7); the README's Privacy section moved here word for word as "In short". -->
 
 # SuperEGM data handling
 
@@ -8,6 +8,10 @@ SuperEGM is a set of skills, reviewer instructions and a local helper. It operat
 service, database, analytics client or telemetry endpoint and needs no account of its own. Three
 things leave the machine: what the skills write to GitHub, what the Astra lane and the Astra judge
 send to OpenAI, and what the host (Claude Code) itself processes under its own terms.
+
+## In short
+
+SuperEGM has no hosted service and sends no telemetry. Three things leave your machine: writes to GitHub (issues, comments, reviews and labels under your login; branches and draft pull requests under the builder identity), the Astra lane's requests to OpenAI when you turn it on, and whatever Claude Code itself sends to its host. `banned_terms` in `.superegm/config.json` is checked against every body and comment before it is written, and the store stays under `artifacts_dir`, never committed.
 
 ## Inputs and outputs
 

@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: U11's tests: `judges question`, the leavemealone routing, `close`, the
+# Added by SuperEGM (gsVAM), 2026: U11's tests: `judges question`, the leavemealone routing, `close`, the; README checks read the landing page and the docs pages its sections moved to.
 # integrate skill, the docs, the README and the removed-mechanism sweep; the `blocked-launch` and `blocked-closed`
 # forms read the pending point-3 decision (U31); `close` closes a merged unit's open issue and the tracking issue, `--note` (U32).
 # Modified by SuperEGM (gsVAM), 2026: a head's recorded sha is a full 40-hex commit sha (U101's recovering a round, 1.3 design section 3.4); U118's doc tests: the README's 1.3 rebase, the 1.3 facts, the #255 rows, the docs the 1.3 siblings defer, the data notices' `# Amendments`, the config reference and the head cap, read from each document's body and not its provenance comment (1.3 design section 7).
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import REPO
+from conftest import README_PAGES, REPO, readme_text
 from superegm import atomic_write, store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -390,7 +390,7 @@ SKIP = (".git", ".pytest_cache", "__pycache__", "tests")
 
 
 def test_readme_install_and_licence():
-  readme = (ROOT / "README.md").read_text(encoding="utf-8")
+  readme = readme_text()
   for snippet in ["1. Register the builder's **GitHub App**", "no webhook", "`builder.app`", "one identity per repository",
                   "config.owners", "config.owner_team", "run `superegm doctor` before the first wave", "the refusal `launch` would give"]:
     assert snippet in readme, snippet
@@ -403,7 +403,7 @@ def test_readme_install_and_licence():
       "restrict", "repository ruleset", "`superegm/**`", "force-push", "`pull_request`",  # I-5: `launch` reads rulesets "SubagentStart", "`LICENSE-MIT`",
   ]:
     assert snippet in readme, snippet
-  paragraph = next(p for p in readme.split("\n\n") if p.startswith("**Licence.**"))
+  paragraph = next(p for p in (ROOT / "docs/credits.md").read_text(encoding="utf-8").split("\n\n") if p.startswith("**Licence.**"))
   listed = set(re.findall(r"`([^`]+)`", paragraph)) - {"LICENSE", "LICENSE-MIT"}
   assert all((ROOT / p).is_file() for p in listed), sorted(p for p in listed if not (ROOT / p).is_file())
   carrying = set()
@@ -448,9 +448,9 @@ def test_no_removed_mechanism_named(path):
 # ---------------------------------------------------------------- U15: the App path's prose
 
 PROSE_ROWS = [
-  ("README.md", "Register the builder's **GitHub App**", True), ("README.md", "visibility `Only on this account`", True),
-  ("README.md", "`contents: write`, `pull_requests: write`, `issues: write`, `metadata: read`", True), ("README.md", "`SUPEREGM_APP_KEY`", True),
-  ("skills/plan/scripts/superegm/init.py", "Register the builder's GitHub App as README.md", True),
+  ("docs/setup.md", "Register the builder's **GitHub App**", True), ("docs/setup.md", "visibility `Only on this account`", True),
+  ("docs/setup.md", "`contents: write`, `pull_requests: write`, `issues: write`, `metadata: read`", True), ("docs/setup.md", "`SUPEREGM_APP_KEY`", True),
+  ("skills/plan/scripts/superegm/init.py", "Register the builder's GitHub App as docs/setup.md", True),
   ("docs/claude.md", "`superegm-no-token`", True), ("docs/claude.md", "`{{gh}}`", True), ("docs/faq.md", "GitHub App", True), ("docs/privacy.md", "the builder session can read the key file", True),
   ("skills/plan/references/handoff_config.md", '"app": null', True),
   ("skills/wave/references/builder_orders.md", "`{{gh}} pr create --draft`", True), ("skills/wave/references/builder_orders.md", "`gh pr", False),
@@ -486,7 +486,8 @@ def test_the_point_one_redesign_waits_for_the_verdict_and_the_by_hand_ruling_is_
 def visible(path):
   """A document's text with its HTML comments (the provenance notices) left out, whitespace folded: a notice
   quoting what a test looks for must not satisfy it."""
-  return " ".join(re.sub(r"<!--.*?-->", "", (ROOT / path).read_text(encoding="utf-8"), flags=re.DOTALL).split())
+  paths = README_PAGES if path == "README.md" else (path,)  # README.md: the landing page and the docs pages its sections moved to
+  return " ".join(" ".join(re.sub(r"<!--.*?-->", "", (ROOT / p).read_text(encoding="utf-8"), flags=re.DOTALL).split()) for p in paths)
 
 
 def test_readme_is_a_public_description():
@@ -507,7 +508,7 @@ def test_readme_is_a_public_description():
 
 def test_readme_matches_what_1_3_ships():
   # the sweep reads TODOs, specs and rules files; tracks have the spec's kinds, no wave track, and a closed handoff's evidence; no placeholder bot-commit count; a builder stalls after 60 minutes; a head's proceed names its head
-  readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+  readme = " ".join(readme_text().split())
   for absent in ("TODOs, plans", "plans and specs", "for 30 minutes", "A release, a wave,", '"Wave ', "with the merged pull requests as evidence",
                  "A `**Ruling:** proceed — <reason>` ends any review"):
     assert absent not in readme, absent
@@ -519,7 +520,7 @@ def test_readme_matches_what_1_3_ships():
 
 def test_readme_fixes_255_rows():
   # #255 astra-5-1, astra-5-2, change-review-5-2 and codebase-details-5-1, and L4's --admin merge of the plan PR
-  readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+  readme = " ".join(readme_text().split())
   assert "keep units off each other" not in readme and "a code dependency needs an explicit blocker" in readme
   assert "the live `config.mode`" in readme and "turns escalation off for later rounds" in readme
   assert "accepting a head" not in readme and "a head's decision point 5" in readme and "--admin" in readme
