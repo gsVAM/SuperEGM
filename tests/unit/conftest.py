@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by the elephant-goldfish-model Astra fork (gsVAM), 2026.
-# Modified by SuperEGM (gsVAM), 2026: EGM's test world (the fake gh, the harness, the sample repository and plan) moved out of test_helper.py so every unit's tests share it; the sample plan in the section 9.1 grammar under an approval record (U05); the PR review threads and collaborator roles of the fake gh (U21); the one-comment route `issues/comments/<id>`, `gh issue edit` taking a label off alone and adding a label the issue has once (U22); `gh issue edit --body-file` in the fake gh (U30); `review.rounds` 5 in the world's config (U36); U99's `gh pr list --head` and the GraphQL closing-reference answer drawn from the pull requests when a test set none (1.3 design section 3.2).
+# Modified by SuperEGM (gsVAM), 2026: EGM's test world (the fake gh, the harness, the sample repository and plan) moved out of test_helper.py so every unit's tests share it; the sample plan in the section 9.1 grammar under an approval record (U05); the PR review threads and collaborator roles of the fake gh (U21); the one-comment route `issues/comments/<id>`, `gh issue edit` taking a label off alone and adding a label the issue has once (U22); `gh issue edit --body-file` in the fake gh (U30); `review.rounds` 5 in the world's config (U36); U99's `gh pr list --head` and the GraphQL closing-reference answer drawn from the pull requests when a test set none (1.3 design section 3.2); `README_PAGES` and `readme_text()`, the README's landing page and the docs pages its sections moved to.
 
 """The test world: a temporary repository, a store, the fake `gh` and the harness.
 
@@ -28,6 +28,14 @@ SCRIPTS = ROOT / "skills/plan/scripts"
 HELPER = SCRIPTS / "superegm.py"
 REPO = "example-org/webhooks"
 CONFIG = ".superegm/config.json"
+README_PAGES = ("README.md", "docs/why.md", "docs/memory-and-context.md", "docs/tour.md", "docs/workflow.md",
+                "docs/practices.md", "docs/identity.md", "docs/tracks-and-sweep.md", "docs/leaders.md", "docs/setup.md",
+                "docs/configuration.md", "docs/skills.md", "docs/credits.md")
+
+
+def readme_text() -> str:
+  """The README's landing page and the docs pages its sections moved to, as one text."""
+  return "\n\n".join((ROOT / p).read_text(encoding="utf-8") for p in README_PAGES)
 
 for folder in (SCRIPTS, Path(__file__).resolve().parent):
   if str(folder) not in sys.path:

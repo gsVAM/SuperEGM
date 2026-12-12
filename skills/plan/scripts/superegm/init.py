@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: the init subcommand; `owners` from `gh api user` and the pointer to the README's token recipe and to `doctor` (spec section 11); the astra.enabled and astra.heads sentence (U17); the ingest sentence (U21); the ~/.superegm/notify sentence (U23); the foreman.run_timeout_minutes sentence (U25); step 2's disableClaudeAiConnectors, builder.plugins and builder.mcp (U27); `steps()` composing the modules' INIT_STEPs, those four sentences moved to their modules (U32); step 2 pointing to `superegm builder-setup` and `doctor --probe` (U59); the `.superegm/brainstorm/` line added to `.gitignore` once; step 5 says whether init wrote the line, found it or left an untracked file (U83).
+# Added by SuperEGM (gsVAM), 2026: the init subcommand; `owners` from `gh api user` and the pointer to the README's token recipe and to `doctor` (spec section 11); the astra.enabled and astra.heads sentence (U17); the ingest sentence (U21); the ~/.superegm/notify sentence (U23); the foreman.run_timeout_minutes sentence (U25); step 2's disableClaudeAiConnectors, builder.plugins and builder.mcp (U27); `steps()` composing the modules' INIT_STEPs, those four sentences moved to their modules (U32); step 2 pointing to `superegm builder-setup` and `doctor --probe` (U59); the `.superegm/brainstorm/` line added to `.gitignore` once; step 5 says whether init wrote the line, found it or left an untracked file (U83); step 1 points to docs/setup.md, where the README's setup moved.
 
 """superegm init: write .superegm/config.json with every key's default and add `.superegm/brainstorm/` to .gitignore; print the owner's by-hand steps."""
 
@@ -13,7 +13,7 @@ SESSION_DIR_IGNORE = ".superegm/brainstorm/"  # the visual companion's session d
 
 OWN = """wrote {path}
 By hand, before the first typed skill runs:
-1. Register the builder's GitHub App as README.md, "Before the first run" step 1 says, and set builder.app.
+1. Register the builder's GitHub App as docs/setup.md, "Before the first run" step 1 says, and set builder.app.
 2. Create the builder's empty profile at {profile_dir} (config key builder.profile_dir):
    no hooks, no plugins, no skills/ or commands/ directory, only the login (`CLAUDE_CONFIG_DIR={profile_dir} claude`,
    `/login`, exit) and a settings.json with "syncClaudeAiPlugins": false and "disableClaudeAiConnectors": true,

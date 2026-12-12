@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by the elephant-goldfish-model Astra fork (gsVAM), 2026.
-# Modified by SuperEGM (gsVAM), 2026: paths under the section 14 names; README tests removed; MODIFIED set; the review.rounds cap and 1.2.1 docs pins (U50).
+# Modified by SuperEGM (gsVAM), 2026: paths under the section 14 names; README tests removed; MODIFIED set; the review.rounds cap and 1.2.1 docs pins (U50); README checks read the landing page and the docs pages its sections moved to.
 
 """Wiring checks for the fork: Astra lane, panels, run card, change notices."""
 
@@ -10,6 +10,8 @@ import re
 import subprocess
 
 import pytest
+
+from conftest import README_PAGES, readme_text
 
 ROOT = Path(__file__).resolve().parents[2]
 LANE = (ROOT / "resources/astra_lane.md").read_text(encoding="utf-8")
@@ -156,7 +158,7 @@ def test_dispositions_are_keyed_by_review_and_round() -> None:
   for path in ("skills", "resources", "docs", "agents"):
     for file in (ROOT / path).rglob("*.md"):
       assert "dispositions_round" not in file.read_text(encoding="utf-8"), file
-  assert "dispositions_round" not in read("README.md")
+  assert "dispositions_round" not in readme_text()
   review = " ".join(read("skills/review-spec/SKILL.md").split())
   assert "Findings live in the store, dispositions in the round files." in review
   assert "every writing subcommand takes `--runcard <id>`" in review
@@ -379,9 +381,9 @@ def test_convergence_rule_is_stated_once_and_referenced() -> None:
   judges = " ".join(read("skills/judges/SKILL.md").split())
   assert "the cap of 5 rounds is reached" in judges and "cap_reached" in judges
   # 1.2.1: README and faq keep no fixed five-round cap; the judge panel's own cap of 5 stays
-  for doc in ("README.md", "docs/faq.md"):
+  for doc in (*README_PAGES, "docs/faq.md"):
     assert "five rounds" not in " ".join(read(doc).split()), doc
-  assert "|5 rounds|" not in read("README.md")
+  assert "|5 rounds|" not in readme_text()
 
 
 
@@ -391,7 +393,7 @@ def test_no_teammate_claims_survive() -> None:
   `name` makes an agent addressable, not a different kind of agent; a named
   agent CAN run a background command; and `name` does not defeat omitClaudeMd.
   None of those claims may reappear."""
-  for path in ("README.md", "docs/claude.md", "resources/astra_lane.md",
+  for path in (*README_PAGES, "docs/claude.md", "resources/astra_lane.md",
                "resources/review_panels.md", "skills/wave/SKILL.md",
                "skills/wave/references/foreman_brief.md", "skills/wave/references/decision_points.md",
                "skills/wave/references/rulings.md", "skills/wave/references/leavemealone_mode.md",
@@ -451,4 +453,4 @@ def test_the_helper_declares_itself_single_writer() -> None:
 ])
 def test_docs_cover_1_2_1(path, text):
     # every 1.2.1 key a user configures and every feature a user sees is documented
-    assert text in " ".join(read(path).split())
+    assert text in " ".join((readme_text() if path == "README.md" else read(path)).split())

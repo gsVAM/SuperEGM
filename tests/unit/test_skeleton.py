@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Modified by SuperEGM (gsVAM), 2026: U120's sweeper id (1.3 design section 5.2); the sweep skill (U117, 1.3 design section 5.1).
+# Modified by SuperEGM (gsVAM), 2026: U120's sweeper id (1.3 design section 5.2); the sweep skill (U117, 1.3 design section 5.1); README checks read the landing page and the docs pages its sections moved to.
 """U01: the file set, names, personas, manifests, workflow, README and notices."""
 import json
 from pathlib import Path
@@ -8,6 +8,8 @@ from xml.etree import ElementTree
 
 import pytest
 import yaml
+
+from conftest import readme_text
 
 ROOT = Path(__file__).resolve().parents[2]
 IDS = ("design", "zoom-out", "comprehension", "codebase-details", "readiness", "structural",
@@ -195,7 +197,7 @@ def test_ci_workflow_runs_the_unit_suite_on_pull_request() -> None:
 
 
 def test_readme_skeleton_names_the_install_and_the_sections_u11_fills() -> None:
-  text = (ROOT / "README.md").read_text(encoding="utf-8")
+  text = readme_text()
   assert text.startswith("# SuperEGM\n")
   for line in ("claude plugin marketplace add gsVAM/superegm", "claude plugin install superegm@superegm",
                "## Install", "## Before the first run", "## Skills", "## Licence"):
