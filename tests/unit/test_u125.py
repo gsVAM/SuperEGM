@@ -289,3 +289,23 @@ def test_stop_hook_names_what_is_due(board, cli, active, closing, unread, due):
     assert (f"{script} post --closing <file>" in block["reason"]) is ("closing" in due)
     rest = block["reason"].replace(str(script), "")
     assert (f"{script} read --new" in block["reason"] and re.search(rf"\b{unread}\b", rest) is not None) is ("unread" in due)
+
+
+@pytest.mark.parametrize("fault", ["payload not JSON", "unknown handoff", "messages.jsonl is a directory"])
+@pytest.mark.parametrize("form", [["--hook", "post-tool"], ["--hook", "stop"], ["--new"]])
+def test_hook_forms_exit_zero_on_every_error(board, cli, fault, form):
+  from superegm import messages
+  store, hid, _ = board
+  write_board(store, *[entry("U08", 1, f"unread {i}", i) for i in range(1, 4)])
+  if fault == "messages.jsonl is a directory":
+    store.path("messages").unlink()
+    store.path("messages").mkdir()
+  payload = "{" if fault == "payload not JSON" else json.dumps({"tool_name": "Bash", "tool_input": {"command": "git commit -m x"}})
+  result = cli("messages", "read", "--handoff", "no-such-handoff" if fault == "unknown handoff" else hid,
+               "--unit", "U07", "--round", "1", *form, stdin=payload)
+  if form[0] == "--hook":
+    assert result.code == 0 and result.out == ""
+  elif fault != "payload not JSON":
+    assert result.code == 1 and result.out.strip() != ""
+  if fault == "messages.jsonl is a directory":
+    assert messages.launch_text(store, hid, "U07", 1) == ""
