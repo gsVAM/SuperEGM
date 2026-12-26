@@ -22,6 +22,7 @@ from superegm import messages, review
 WRITES = frozenset({"state", "handoffs", "messages_archive"})  # the store kinds this subcommand writes
 CONFIG_DEFAULTS, INIT_STEP, DOCTOR_CHECKS = {}, "", None  # no config key, init line or doctor line of its own (U32)
 SKILLS = frozenset({"integrate"})  # the skills whose card this subcommand accepts
+AT_SHOWN = 40  # characters of a post's timestamp the archive shows: a second's fraction to the nanosecond and a zone fit
 
 
 def register(subparsers):
@@ -109,9 +110,8 @@ def archive(store: core.Store, state: dict, repo: str, tracking) -> None:
     raise core.HandoffError(f"close: {path}: the archive records no list of parts") from error
   if not parts:
     return
-  if not tracking:
-    core.journal(store, f"close: the board of {hid} not posted: no tracking issue")
-    return
+  if not tracking:  # the archive stays recorded; a rerun posts it once `apply` has filed the tracking issue
+    raise core.HandoffError(f"close: the board of {hid} holds posts and the handoff has no tracking issue to post them on")
   me = core.gh_retry(["api", "user", "-q", ".login"]).strip().lower()  # the account `close` posts as
   have = {(comment.get("body") or "").split("\n", 1)[0].rstrip("\r") for comment in core.gh_pages(f"repos/{repo}/issues/{tracking}/comments")
           if ((comment.get("user") or {}).get("login") or "").lower() == me}
@@ -142,7 +142,8 @@ def split(posts: list) -> list:
   for post in posts:
     first, *rest = post["text"].split("\n")
     tag = " closing" if post["closing"] else ""
-    rows = [f"[{post['at']} {post['unit']} r{post['round']}{tag}] {first}"] + [f"    {line}" for line in rest]
+    at = post["at"][:AT_SHOWN]  # a valid timestamp may carry a fraction of any length, which could pass a part's limit alone
+    rows = [f"[{at} {post['unit']} r{post['round']}{tag}] {first}"] + [f"    {line}" for line in rest]
     if not groups or used + size(rows) > budget:
       groups.append([])
       used = 0
