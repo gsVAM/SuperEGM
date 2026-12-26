@@ -11,12 +11,14 @@ import contextlib
 import fcntl
 import json
 import os
+import unicodedata
 from pathlib import Path
 
 import superegm as core
 
 WRITES = frozenset(["messages", "launches"])  # the store kinds this subcommand writes: the board, and a launch's read cursor
 CONFIG_DEFAULTS, INIT_STEP, DOCTOR_CHECKS = {}, "", None  # no config key, init line or doctor line of its own
+MAX_CHARS, MAX_POSTS = 500, 2000  # a post's length; the posts a board holds, and the readers keep
 
 
 def register(subparsers):
@@ -63,15 +65,65 @@ def run(args):
   return post(st, args)
 
 
+def plan_units(hs: core.Store) -> set:
+  """The unit ids of the handoff's plan, from the `handoff_units.json` `graph` wrote."""
+  path = hs.path("units")
+  return set(json.loads(core.read_text(path)).get("units") or {}) if path.is_file() else set()
+
+
+def closed(hs: core.Store) -> bool:
+  """Whether `close` stamped the handoff: `closed_at` in its `state.json` or its `handoffs/<id>.json`."""
+  for path in (hs.path("state"), hs.path("handoffs", hs.handoff_id)):
+    if path.is_file() and json.loads(core.read_text(path)).get("closed_at"):
+      return True
+  return False
+
+
+def text_problems(text: str, config: dict) -> list:
+  """What the per-post checks refuse in `text`: its length, a control character other than a newline, a run of three
+  backticks (the fence the posts are printed in) and any problem `scan_text` reports."""
+  problems = []
+  if text == "":
+    problems.append("the text is empty")
+  if len(text) > MAX_CHARS:
+    problems.append(f"the text is {len(text)} characters, over {MAX_CHARS}")
+  if any(c != "\n" and unicodedata.category(c) == "Cc" for c in text):
+    problems.append("the text holds a control character other than a newline")
+  if "```" in text:
+    problems.append("the text holds a run of three backticks")
+  return problems + core.scan_text(text, config, "post", label="post", limit=None)
+
+
 def post(st: core.Store, args) -> int:
+  hs = core.handoff_store(st, st.handoff_id)
   try:
     text = Path(args.file).read_bytes().decode("utf-8").rstrip("\n")
   except (OSError, UnicodeDecodeError) as error:
     raise core.HandoffError(f"messages: {args.file}: cannot read the post's text ({error})") from error
+  problems = text_problems(text, st.config or core.DEFAULT_CONFIG)
+  if args.unit not in plan_units(hs):
+    problems.append(f"{args.unit} is not a unit of the plan")
+  if args.round < 1:
+    problems.append(f"--round {args.round} is not a positive integer")
   path = st.path("messages")
   line = json.dumps({"at": core.now_iso(), "unit": args.unit, "round": args.round, "closing": args.closing, "text": text}) + "\n"
-  with locked(st, st.handoff_id):
+  with locked(st, st.handoff_id):  # the board's state is checked and the line appended under one lock
     held = path.read_bytes() if path.is_file() else b""
+    if closed(hs):
+      problems.append(f"{st.handoff_id} is closed")
+    if st.path("messages_archive").exists():
+      problems.append("the board is archived (messages-archive.json exists)")
+    if sum(1 for raw in held.split(b"\n") if is_object(raw)) >= MAX_POSTS:
+      problems.append(f"the board already holds {MAX_POSTS:,} posts")
+    if problems:
+      raise core.HandoffError("messages: post refused: " + "; ".join(problems))
     separator = b"\n" if held and not held.endswith(b"\n") else b""
     core.atomic_write(path, held + separator + line.encode("utf-8"))
   return 0
+
+
+def is_object(raw: bytes) -> bool:
+  try:
+    return isinstance(json.loads(raw), dict)
+  except ValueError:
+    return False
