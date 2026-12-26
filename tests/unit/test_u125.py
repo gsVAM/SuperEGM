@@ -27,8 +27,13 @@ def board(world, tmp_path):
   code, out = world.run("graph", "--plan", plan)
   assert code == 0, out
   hid = state_of(world)["handoff_id"]
-  store = superegm.Store(world.artifacts, handoff_id=hid)
-  return store, hid, world.artifacts / hid
+  base = world.artifacts / hid
+  assert (base / "state.json").is_file()
+  # the handoff's own record, as `approve-spec` opens it (conftest's `approve` writes the approval alone)
+  (world.artifacts / "handoffs").mkdir(exist_ok=True)
+  (world.artifacts / "handoffs" / f"{hid}.json").write_text(
+      json.dumps({"id": hid, "spec": str(world.spec), "opened_at": "2026-12-25T00:00:00Z", "closed_at": None}), encoding="utf-8")
+  return superegm.Store(world.artifacts, handoff_id=hid), hid, base
 
 
 def test_board_store_kinds(board):
