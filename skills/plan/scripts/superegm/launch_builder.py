@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 
 import superegm as core
-from superegm import body, instructions, orient, scan
+from superegm import body, instructions, messages, orient, scan
 from superegm.body import consumes
 from superegm.builder_token import key_path, tool
 from superegm.decision import (consumed_comments, deleted_rulings, edited_after_record, overridden_comments, parse_form,
@@ -167,11 +167,13 @@ def prepare(args, card):
   ignored = []  # the comments and review bodies an author rule leaves out, journaled once the prompt is written (U108)
   audit = AUDIT_LINE.format(owner=record["launched"].get("by", "unknown"),  # a pre-upgrade mark records no login
                             runcard=args.runcard, unit=unit, handoff=st.handoff_id)
+  # the board as the launch starts, its read cursor set at the board's end so no hook or read repeats it (U126)
+  board = messages.launch_text(st, st.handoff_id, unit, rnd) if st.handoff_id else ""
   text = prompt_text(number, unit, issue_body, orders_text(tools, launched_gh, builder_config["max_subagent_calls"], str(bin_dir / "superegm-precheck"),
                                                            merge=merge is not None, attempts=attempts, push=str(bin_dir / "superegm-push"),
                                                            messages=str(bin_dir / "superegm-messages")), orient_text, comments, reviews, pr, builder, audit, pr_block,
                      spec_range=range_text, owners=config.get("owners") or [], foreman=foreman_data,
-                     amendments=amendments_for(st, unit, issue_body), corrections=corrections, ignored=ignored)
+                     amendments=amendments_for(st, unit, issue_body), corrections=corrections, ignored=ignored, board=board)
   if merge:
     text = text.rstrip("\n") + "\n\n---\n\n" + merge_brief(merge, base_commit, conflicts)
   # the builder's `# Repository instructions`, the handoff's frozen files, rendered once per card and placed last (U37)
@@ -935,11 +937,13 @@ def launch_reason(launches: list, foreman: dict) -> str:
 
 
 def prompt_text(issue_number, unit, body, orders, orient, comments, reviews, pr, builder, audit, pr_block=None, spec_range=None,
-                owners=(), foreman=None, amendments=(), corrections=(), ignored=None):
+                owners=(), foreman=None, amendments=(), corrections=(), ignored=None, board=""):
   """Exactly what spec section 3's anti-goal 3 allows: the issue body, the audit-trail line, the orders, the repository's
   PR block when `pr_block_file` is set, the unit's orient file, the frozen spec range the body cites, every Deviation
   comment by the builder or a `config.owners` login, every Decision comment by a `config.owners` login, every Note
-  comment by one under its own `# Owner notes` section after the comments, oldest first (`none` without one), every Ruling comment by one in a form the one grammar
+  comment by one under its own `# Owner notes` section after the comments, oldest first (`none` without one), then
+  `board`, the handoff's message board as `messages.launch_text` reads it, under `# Message board` when it is not empty
+  (1.3.1 design section 6.3, U126), every Ruling comment by one in a form the one grammar
   reads (`parse_form`; the judges' post under the elephant's token kept, a typo or a stranger's dropped, one the
   unit's record overrides dropped, and a recorded one edited after its record, whatever the edit, shown as its
   record: `overridden_comments` of `foreman`; a recorded one deleted shown as its record in its place:
@@ -1015,6 +1019,8 @@ def prompt_text(issue_number, unit, body, orders, orient, comments, reviews, pr,
   parts.append(f"# Comments on issue #{issue_number}\n\n" + "\n".join(f"## {c['user']['login']} · comment {c['id']}\n{c['body']}\n" for c in kept))
   parts.append("# Owner notes\n\n" + ("\n".join(f"## {c['user']['login']} · comment {c['id']} at {c.get('created_at') or '-'}\n{c['body']}\n"
                                                for c in notes) or "none\n"))
+  if board:  # `messages.launch_text`'s plain read, its posts in one fence; omitted when it prints nothing (U126)
+    parts.append(f"# Message board\n\n{board}")
   if pr:  # a review body an owner's alone, read from its `user.login` (U108)
     kept = [r for r in reviews if r.get("body") and r["user"]["login"] in owners]
     for r in reviews:
