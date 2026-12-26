@@ -1305,6 +1305,8 @@ def test_change_review_reads_the_behaviours_map():
   for needle in ("`### Behaviours`", "would pass for a wrong implementation", "asserts less than the behaviour states",
                  "runs more than the tests pinning its behaviour", "matches none of the tests pinning its behaviour", "the unit's objective", "`none` reason"):
     assert needle in step5, needle
+  # a 1.3.0 body is read as in 1.3 (§3.2): every 1.3.1 sentence names the form it applies to, and the form paragraph says what a 1.3.0 body gets
+  assert all("body with behaviours" in s for s in step5.split(". ") if "`none` reason" in s or "`### Behaviours`" in s)
 
 
 def test_change_review_exempts_a_declared_fix_and_names_prepares_files():
@@ -1319,3 +1321,5 @@ def test_change_review_exempts_a_declared_fix_and_names_prepares_files():
   for name in ("`r<n>/diff`", "`r<n>/ci.json`", "`r<n>/pr_body.md`"):
     assert name in text, name
   assert "pr_<n>_r<r>.diff" not in text and "ci_<n>_r<r>.json" not in text
+  # a 1.3.0 body keeps the 1.3 text (§3.2, §5): the vector exempts a declared path only in a body with behaviours, and the form paragraph says a 1.3.0 body's `### Fixes` is ignored
+  assert "body with behaviours" in vector and "`### Fixes` section is ignored" in text
