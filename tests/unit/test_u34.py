@@ -185,3 +185,24 @@ def test_the_standard_applies_the_five_steps_in_order(step, needles):
   part = text[starts[i]:(starts + [len(text)])[i + 1]]
   assert all(n in part for n in needles), [n for n in needles if n not in part]
 
+
+@pytest.mark.parametrize("step, needles", [
+    ("Question every requirement", ("Confirm Root Problem Focus",)),
+    ("Delete", ("Verify Reuse with Code Search",)),
+    ("Simplify", ("YAGNI",)),
+    ("Accelerate", ("round trips",)),
+    ("Automate last", ("steps 1 to 4",)),
+])
+def test_the_persona_review_mode_applies_the_five_steps_in_order(step, needles):
+  # review: from `### IF Mode: REVIEW` to `# Output Format`; it points at the standard, opens with the context check and the altitude ground rule, then runs the five steps in order
+  persona = PERSONA.read_text(encoding="utf-8")
+  review = persona.split("### IF Mode: REVIEW", 1)[1].split("# Output Format", 1)[0]
+  starts = [review.index(n) for n in NAMES]
+  assert starts == sorted(starts)
+  assert review.index("Context Sufficiency") < starts[0] and review.index("Premature Detail") < starts[0]
+  assert "`resources/document_standards/zoom-out-standard.md`" in review
+  assert "A later step's finding about something an earlier step would delete is not reported" in review
+  i = NAMES.index(step)
+  part = review[starts[i]:(starts + [len(review)])[i + 1]]
+  assert all(n in part for n in needles), [n for n in needles if n not in part]
+
