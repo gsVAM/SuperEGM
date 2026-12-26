@@ -5,8 +5,26 @@
 rendered body, `scan` gains the `behaviour` rule and counts behaviours where it counted Steps, the post-mortem's planned
 steps count behaviours and `tdd-order` skips a 1.3.1 body; a 1.3.0 plan is read as in 1.3, case beside case."""
 
+import hashlib
+
 import pytest
-from superegm import body
+from superegm import body, graph as graph_mod
+
+from test_plan import UNITS, body_of, graph, planned, section
+
+ITEM_1 = "Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)"
+ITEM_1_130 = "The test for each Step was committed before its implementation (checked by superegm tdd-order)"
+BEHAVIOURS = "- B1: an empty input — returns 0 (§3.2)\n- B2: a negative input — exits 1 (§3.2)"
+HEADINGS_131 = ["## Objective", "## Interfaces", "## Definition of done", "## Global constraints",
+                "## Behaviours", "## Decide before build", "## Scope, order and risk"]
+HEADINGS_130 = ["## Objective", "## Interfaces", "## Definition of done", "## Global constraints",
+                "## Review focus (this unit)", "## Steps", "## Decide before build", "## Scope, order and risk"]
+
+
+def section_131(uid, title, behaviours=BEHAVIOURS, blocked="none", decide="- none", item_1=ITEM_1, **kwargs):
+  """A plan section of a 1.3.1 unit: `section`'s, its item 1 and its Review focus and Steps replaced by `Behaviours`."""
+  text = section(uid, title, blocked, decide=decide, **kwargs).replace(ITEM_1_130, item_1)
+  return text.split("Review focus (this unit)\n")[0] + f"Behaviours\n{behaviours}\n\nDecide before build\n{decide}\n"
 
 HEAD = "<!-- superegm:handoff=h unit=U01 spec=abc -->\n# U01 — t\n\n"
 STEPS = "## Steps\n1. Write the failing test `test_a` in `tests/test_a.py`:\n   Implement `a()` in `src/a.py`.\n"
@@ -25,3 +43,18 @@ def test_behaviours_and_form_read_a_body(sections, behaviours, form):
     text = HEAD + sections + "\n## Decide before build\n- none\n"
     assert body.behaviours(text) == behaviours
     assert body.form(text) == form
+
+
+def test_graph_renders_a_1_3_1_unit(world):
+    # a plan of U01 (Steps, 1.3's item 1) and U02 (`Behaviours` with B1 and B2, §3.1's item 1) graphs with the built-in templates
+    units = (UNITS[0], section_131("U02", "Worker", blocked="U01"))
+    spec, sha, plan, card = planned(world, units)
+    code, out = graph(world, plan, card)
+    assert code == 0, out
+    u01, u02 = body_of(world, "U01"), body_of(world, "U02")
+    assert [l for l in u02.splitlines() if l.startswith("## ")] == HEADINGS_131
+    assert f"\n1. {ITEM_1}\n" in u02 and "\n## Behaviours\n- B1: " in u02
+    assert body.form(u02) == "1.3.1" and [b for b, _ in body.behaviours(u02)] == ["B1", "B2"]
+    assert [l for l in u01.splitlines() if l.startswith("## ")] == HEADINGS_130 and body.form(u01) == "1.3.0"
+    assert "{{behaviours}}" in graph_mod.BODY_TEMPLATE_BEHAVIOURS
+    assert hashlib.sha256(graph_mod.BODY_TEMPLATE.encode()).hexdigest() == "f139ca25e0aad6ee1f5e14316e79de52e4df2c3aefbabcddc78b6754ed5834e0"
