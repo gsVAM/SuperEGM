@@ -1,6 +1,77 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: the handoff's message board, `messages post|read` (U125, 1.3.1 design section 6.1).
 
-"""superegm messages post|read: the handoff's append-only message board, `<store>/<handoff>/messages.jsonl`."""
+"""superegm messages post|read: the handoff's append-only message board, `<store>/<handoff>/messages.jsonl`.
+
+`post` appends one post under an exclusive `flock` on the handoff's directory; neither form opens a run card, for the
+launch's own script runs them from a builder's worktree, which holds no `.superegm/config.json`: the store is found
+from `SUPEREGM_REPO`, as `precheck` finds it."""
+
+import contextlib
+import fcntl
+import json
+import os
+from pathlib import Path
+
+import superegm as core
 
 WRITES = frozenset(["messages", "launches"])  # the store kinds this subcommand writes: the board, and a launch's read cursor
+CONFIG_DEFAULTS, INIT_STEP, DOCTOR_CHECKS = {}, "", None  # no config key, init line or doctor line of its own
+
+
+def register(subparsers):
+  p = core.add_parser(subparsers, "messages", "post to or read the handoff's message board", runcard=False)
+  action = p.add_subparsers(dest="action", required=True)
+  post = action.add_parser("post", help="append one post to the board")
+  post.add_argument("--unit", required=True)
+  post.add_argument("--round", required=True, type=int)
+  post.add_argument("--closing", action="store_true", help="the post is this launch's note for its successor")
+  post.add_argument("--file", required=True, help="the file holding the post's text")
+  p.set_defaults(run=run, writes=WRITES)
+
+
+def find_store(args) -> core.Store:
+  """The store of every `messages` form: `SUPEREGM_REPO`'s repository when it is set, else the git common
+  directory's parent, as `precheck` finds it."""
+  named = os.environ.get("SUPEREGM_REPO")
+  if named:
+    repo_root = Path(named)
+  else:
+    common = core.run_git(["rev-parse", "--path-format=absolute", "--git-common-dir"], core.git_toplevel(Path.cwd())).strip()
+    repo_root = Path(common).parent
+  return core.store(repo_root, args)
+
+
+@contextlib.contextmanager
+def locked(store: core.Store, handoff: str):
+  """The board's exclusive `flock`, taken on the handoff's directory itself (as `driver.store_lock` locks the store
+  directory): `atomic_write` replaces `messages.jsonl`, so a lock on the file would not survive the replace."""
+  folder = core.handoff_store(store, handoff).path("messages").parent
+  try:
+    fd = os.open(folder, os.O_RDONLY)
+  except OSError as error:
+    raise core.HandoffError(f"messages: {handoff}: no handoff directory to lock ({error.strerror})") from error
+  try:
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    yield
+  finally:
+    os.close(fd)
+
+
+def run(args):
+  st = find_store(args)
+  return post(st, args)
+
+
+def post(st: core.Store, args) -> int:
+  try:
+    text = Path(args.file).read_bytes().decode("utf-8").rstrip("\n")
+  except (OSError, UnicodeDecodeError) as error:
+    raise core.HandoffError(f"messages: {args.file}: cannot read the post's text ({error})") from error
+  path = st.path("messages")
+  line = json.dumps({"at": core.now_iso(), "unit": args.unit, "round": args.round, "closing": args.closing, "text": text}) + "\n"
+  with locked(st, st.handoff_id):
+    held = path.read_bytes() if path.is_file() else b""
+    separator = b"\n" if held and not held.endswith(b"\n") else b""
+    core.atomic_write(path, held + separator + line.encode("utf-8"))
+  return 0
