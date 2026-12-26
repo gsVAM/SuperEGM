@@ -6,12 +6,14 @@ rendered body, `scan` gains the `behaviour` rule and counts behaviours where it 
 steps count behaviours and `tdd-order` skips a 1.3.1 body; a 1.3.0 plan is read as in 1.3, case beside case."""
 
 import hashlib
+import json
 
 import pytest
+import superegm as core
 from superegm import body, graph as graph_mod
 
 from conftest import REPO, set_config
-from test_plan import UNITS, body_of, graph, planned, section
+from test_plan import UNITS, body_of, find, graph, planned, section
 
 ITEM_1 = "Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)"
 ITEM_1_130 = "The test for each Step was committed before its implementation (checked by superegm tdd-order)"
@@ -158,3 +160,17 @@ def test_scan_refuses_a_body_whose_form_differs_from_its_unit(world):
     assert body.form(moved_u02) == "1.3.0" and moved_scan_code == 1
     assert any(": U02: " in l for l in moved_scan_out.splitlines())
     assert any(l.startswith("form: U02: ") for l in moved_scan_out.splitlines()) and not any(": U01: " in l for l in moved_scan_out.splitlines())
+
+
+def test_scan_counts_behaviours_as_steps(world):
+    # U02 a 1.3.1 unit with B1, B2 and B3, U01 a 1.3.0 unit with one Step; scan with units.max_steps 2
+    # numbers: plan/scan/<unit>.json per unit; out, code: scan's output and exit
+    three = [B1, "- B2: a negative input — exits 1 (§3.2)", "- B3: a large input — exits 2 (§3.2)"]
+    spec, sha, plan, card = planned(world, (UNITS[0], u02_with(three)))
+    assert graph(world, plan, card)[0] == 0
+    set_config(world, repo=REPO, units={**core.DEFAULT_CONFIG["units"], "max_steps": 2})
+    code, out = world.run("scan", "--plan", plan)
+    numbers = {uid: json.loads(find(world, f"{uid}.json").read_text(encoding="utf-8")) for uid in ("U01", "U02")}
+    assert numbers["U02"]["steps"] == 3 and numbers["U01"]["steps"] == 1
+    assert any(l.startswith("units-limit: U02: units.max_steps 2 is exceeded") for l in out.splitlines())
+    assert not any(l.startswith("units-limit: U01: ") for l in out.splitlines()) and code == 1
