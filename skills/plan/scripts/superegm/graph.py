@@ -97,7 +97,8 @@ def unit_headings(lines: list, i: int) -> list:
       break
     mark = FENCE_RE.match(line)
     if fence is not None:
-      if mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= len(fence):
+      # a closing fence is the fence characters alone: a line such as "```markdown" inside the fence is its content
+      if mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= len(fence) and not line[mark.end():].strip():
         fence = None
     elif mark:
       fence = mark.group(1)
