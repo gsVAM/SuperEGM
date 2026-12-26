@@ -64,6 +64,7 @@ BODY_TEMPLATE_BEHAVIOURS = BODY_TEMPLATE.replace("""## Review focus (this unit)
 """, """## Behaviours
 {{behaviours}}
 """)
+PLACEHOLDERS_BEHAVIOURS = sorted(set(re.findall(r"\{\{\w+\}\}", BODY_TEMPLATE_BEHAVIOURS)))
 
 
 def register(subparsers):
@@ -71,11 +72,13 @@ def register(subparsers):
   p.set_defaults(run=run, writes=WRITES)
 
 
-def check_template(template: str) -> None:
-  """A body template starts with the marker line and uses every placeholder."""
+def check_template(template: str, forms=frozenset({"1.3.0"})) -> None:
+  """A body template starts with the marker line and uses every placeholder of each form of the units it renders:
+  a 1.3.0 unit's are `BODY_TEMPLATE`'s, a 1.3.1 unit's `BODY_TEMPLATE_BEHAVIOURS`' (spec section 3.2)."""
   if (template.splitlines() or [""])[0] != MARKER_LINE:
     raise core.HandoffError(f"issue template must start with the marker line `{MARKER_LINE}`")
-  missing = [name for name in PLACEHOLDERS if name not in template]
+  needed = (set(PLACEHOLDERS) if "1.3.0" in forms else set()) | (set(PLACEHOLDERS_BEHAVIOURS) if "1.3.1" in forms else set())
+  missing = sorted(name for name in needed if name not in template)
   if missing:
     raise core.HandoffError(f"issue template lacks {', '.join(missing)}")
 
@@ -328,7 +331,8 @@ class Handoff(core.Handoff):
     self.design_title = next((l[2:].strip() for l in spec_text.splitlines() if l.startswith("# ")), self.design_path.stem)
     self.config = core.load_config(self.repo_root)
     self.template = self.config["_template"] if self.config["issue_template"] else None  # None: the built-in template of each unit's form
-    check_template(self.template or BODY_TEMPLATE)
+    if self.template:  # the built-in templates hold their own forms' placeholders
+      check_template(self.template, {u.form for u in self.plan.units.values()})
     self.graph = core.Graph(self.plan, approval)
     self.state = state
     store.handoff_id = self.handoff_id
