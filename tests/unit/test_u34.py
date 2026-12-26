@@ -218,3 +218,11 @@ def test_the_persona_brainstorm_mode_keeps_its_steps_and_weighs_by_the_five():
   assert "the five steps" in brainstorm
   assert any("`proportion`" in line and "do not apply" in line for line in persona.splitlines())
 
+
+def test_the_skeptic_takes_the_five_steps_as_its_lenses():
+  # skeptic: teammates.md's `## Skeptic` section, lower-cased; the five steps are its lenses, in order, beside its pinned phrases
+  skeptic = TEAMMATES.read_text(encoding="utf-8").split("## Skeptic", 1)[1].split("## Advocate", 1)[0].lower()
+  starts = [skeptic.index(n.lower()) for n in NAMES]
+  assert starts == sorted(starts)
+  assert all(p in skeptic for p in ("failure modes", "what the owner will regret", "the cheapest alternative"))
+
