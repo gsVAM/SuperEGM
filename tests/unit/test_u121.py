@@ -10,6 +10,7 @@ import hashlib
 import pytest
 from superegm import body, graph as graph_mod
 
+from conftest import REPO, set_config
 from test_plan import UNITS, body_of, graph, planned, section
 
 ITEM_1 = "Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)"
@@ -58,3 +59,40 @@ def test_graph_renders_a_1_3_1_unit(world):
     assert [l for l in u01.splitlines() if l.startswith("## ")] == HEADINGS_130 and body.form(u01) == "1.3.0"
     assert "{{behaviours}}" in graph_mod.BODY_TEMPLATE_BEHAVIOURS
     assert hashlib.sha256(graph_mod.BODY_TEMPLATE.encode()).hexdigest() == "f139ca25e0aad6ee1f5e14316e79de52e4df2c3aefbabcddc78b6754ed5834e0"
+
+
+# a repository template serving both forms: `BODY_TEMPLATE` and a `## Behaviours` section holding `{{behaviours}}`
+DUAL_TEMPLATE = graph_mod.BODY_TEMPLATE.replace("## Decide before build", "## Behaviours\n{{behaviours}}\n\n## Decide before build")
+PLANS = {  # the plan's units by the forms they are of
+    frozenset({"1.3.0"}): lambda: (UNITS[0], UNITS[1], UNITS[2]),
+    frozenset({"1.3.1"}): lambda: (section_131("U01", "Queue"), section_131("U02", "Worker", blocked="U01")),
+    frozenset({"1.3.0", "1.3.1"}): lambda: (UNITS[0], section_131("U02", "Worker", blocked="U01")),
+}
+
+
+def use_template(world, text):
+    (world.repo / ".superegm/body.md").write_text(text, encoding="utf-8")
+    set_config(world, repo=REPO, issue_template=".superegm/body.md")
+
+
+@pytest.mark.parametrize("lacks, forms, refused", [
+    (["{{behaviours}}"], {"1.3.1"}, "{{behaviours}}"),
+    (["{{behaviours}}"], {"1.3.0"}, None),                   # a 1.3 template keeps working for a 1.3.0 plan
+    (["{{steps}}", "{{review_focus}}"], {"1.3.1"}, None),    # a 1.3.1 template need not hold them
+    (["{{steps}}"], {"1.3.0"}, "{{steps}}"),
+    (["{{steps}}"], {"1.3.0", "1.3.1"}, "{{steps}}"),
+    (["{{behaviours}}"], {"1.3.0", "1.3.1"}, "{{behaviours}}"),
+])
+def test_template_check_reads_the_forms_it_renders(world, lacks, forms, refused):
+    # graph --plan with a repository issue_template holding every placeholder but `lacks`, over a plan whose units are of `forms`
+    template = DUAL_TEMPLATE
+    for name in lacks:
+        template = template.replace(name, "")
+    units = PLANS[frozenset(forms)]()
+    spec, sha, plan, card = planned(world, units)
+    use_template(world, template)
+    code, out = graph(world, plan, card)
+    if refused is None:
+        assert code == 0, out
+    else:
+        assert code == 1 and refused in out, out
