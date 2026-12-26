@@ -1294,3 +1294,14 @@ def test_foreman_brief_reads_the_body_by_its_form():
   for needle in ("`### Fixes`", "a `- B<n>:` or `- none:` line", "not product source", "never against a Step's wording"):
     assert needle in standard, needle
   assert all("Steps" in s or "1.3.0" in s for s in brief.split(". ") if "tdd-order" in s)
+
+
+def test_change_review_reads_the_behaviours_map():
+  # spec §4.4: in a body with behaviours, step 5 also reads the `### Behaviours` map and judges each mapped test against its behaviour; the 1.3 check
+  # stays; step5: agents/change-review.md from its step 5 to its step 6, whitespace folded
+  text = " ".join((ROOT / "agents/change-review.md").read_text(encoding="utf-8").split())
+  step5 = text.split("5. **Check behaviour against tests**")[1].split("6. **Check the design range**")[0]
+  assert "with no test in the diff that exercises it is a finding" in step5
+  for needle in ("`### Behaviours`", "would pass for a wrong implementation", "asserts less than the behaviour states",
+                 "runs more than the tests pinning its behaviour", "matches none of the tests pinning its behaviour", "the unit's objective", "`none` reason"):
+    assert needle in step5, needle
