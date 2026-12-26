@@ -107,3 +107,20 @@ def test_close_posts_the_board_on_the_tracking_issue(world, case):
   assert all(t in fenced for t in ("one", "two", "lines", "three", "U07 r1", "U08 r1", "U09 r2"))
   tracking_issue_state = world.gh.issues[400]["state"]
   assert tracking_issue_state == "open"
+
+
+def long_board():
+  """300 U08 round 1 posts, each its number zero-padded to four digits, a space and 495 "é" (500 characters, about 1,000 bytes)."""
+  return [("U08", 1, False, f"{n:04d} " + "é" * 495) for n in range(1, 301)]
+
+
+def test_archive_parts_stay_under_the_comment_limit(world):
+  arrange(world, long_board())
+  code, out = world.run("close", "--runcard", world.card("integrate"))
+  assert code == 0, out
+  bodies_ = bodies(world)
+  m = len(bodies_)
+  assert m >= 2 and all(len(b.encode("utf-8")) <= review.COMMENT_LIMIT for b in bodies_)
+  assert [b.splitlines()[0] for b in bodies_] == [f"<!-- superegm:messages-archive {k}/{m} -->" for k in range(1, m + 1)]
+  assert [b.splitlines()[1] for b in bodies_] == [f"**Message board** (300 posts, part {k} of {m})" for k in range(1, m + 1)]  # D2 (a)
+  assert re.findall(r"\b(\d{4}) é", "".join(bodies_)) == [f"{n:04d}" for n in range(1, 301)]
