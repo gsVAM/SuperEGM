@@ -99,3 +99,41 @@ def test_post_appends_one_post_under_the_lock(world, board, cli, tmp_path):
   assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d.*", lines[0]["at"])
   assert len(lines) == 3 and [l["unit"] for l in lines[1:]] == ["U08", "U08"]
   assert run_cards() == before
+
+
+def fill(store, valid, invalid=0):
+  """A board of `valid` valid U08 r1 lines then `invalid` lines that are not JSON, written as another writer would."""
+  line = json.dumps({"at": "2026-12-25T10:00:00Z", "unit": "U08", "round": 1, "closing": False, "text": "filler"})
+  store.path("messages").write_text("\n".join([line] * valid + ["not json"] * invalid) + "\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("text, case, ok", [
+    ("x" * 500, "", True), ("x" * 501, "", False), ("", "", False),
+    ("a\nb", "", True), ("a\tb", "", False), ("a\rb", "", False), ("a\x1bb", "", False),
+    ("``", "", True), ("a ``` b", "", False),
+    ("see `@scope/pkg`", "", True), ("ping @someone", "", False), ("=======", "", False), ("a secret-word here", "", False),
+    ("hello", "1,999 valid posts", True), ("hello", "2,000 valid posts", False), ("hello", "2,000 lines, one of them invalid", True),
+    ("hello", "the handoff closed", False), ("hello", "messages-archive.json exists", False),
+    ("hello", "--unit U99, no unit of the plan", False), ("hello", "--round 0", False),
+])
+def test_post_refuses_a_bad_post(world, board, cli, tmp_path, text, case, ok):
+  from conftest import set_config
+  store, hid, base = board
+  set_config(world, banned_terms=["secret-word"])
+  if case.endswith("valid posts"):
+    fill(store, int(case.split()[0].replace(",", "")))
+  if case == "2,000 lines, one of them invalid":
+    fill(store, 1999, 1)
+  if case == "the handoff closed":
+    for path in (base / "state.json", world.artifacts / "handoffs" / f"{hid}.json"):
+      path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "closed_at": "2026-12-26T00:00:00Z"}), encoding="utf-8")
+  if case == "messages-archive.json exists":
+    store.path("messages_archive").write_text("{}", encoding="utf-8")
+  unit, rnd = ("U99" if case.startswith("--unit") else "U07"), ("0" if case == "--round 0" else "1")
+  read_board = lambda: store.path("messages").read_bytes() if store.path("messages").is_file() else b""
+  board_before = read_board()
+  result = cli("messages", "post", "--handoff", hid, "--unit", unit, "--round", rnd, "--file", write_file(tmp_path, text))
+  board_after = read_board()
+  assert result.code == (0 if ok else 1), result.out
+  assert ok or (result.out.strip() != "" and board_after == board_before)
+  assert not ok or (board_after.startswith(board_before) and board_after.count(b"\n") == board_before.count(b"\n") + 1)
