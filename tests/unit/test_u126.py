@@ -215,3 +215,14 @@ def test_probe_reports_whether_the_board_hooks_ran(world, monkeypatch, tmp_path,
   argv = calls(record)[-1]["argv"]
   assert line in out.splitlines() and "--settings" in argv, out
   assert code == 0 and "probe: session ok" in out and out.index(line) < out.index("probe: session") and store_after == store_before
+
+
+def test_claude_doc_records_the_board_hooks_fact():
+  # fact: the text of docs/claude.md from the line naming Claude Code 2.1.348 to the next heading
+  lines = (Path(__file__).resolve().parents[2] / "docs/claude.md").read_text(encoding="utf-8").splitlines()
+  start = next((i for i, l in enumerate(lines) if "Claude Code 2.1.348" in l), len(lines))
+  end = next((i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith("#")), len(lines))
+  fact = "\n".join(lines[start:end])
+  for word in ("2026-12-25", "--setting-sources user --settings", "PostToolUse", "Stop", "SessionStart",
+               "tool_input.command", "stop_hook_active"):
+    assert word in fact
