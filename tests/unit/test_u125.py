@@ -242,6 +242,34 @@ def test_read_new_prints_twenty_after_the_cursor(board, cli):
   assert store.path("launches", "U09_r1_messages.json").is_file()
 
 
+def test_read_cursor_holds_its_place_when_the_config_changes(world, board, cli):
+  from conftest import set_config
+  store, hid, _ = board
+  argv = ("messages", "read", "--handoff", hid, "--unit", "U07", "--round", "1")
+  write_board(store, *[entry("U08", 1, f"p{i}", i) for i in range(1, 22)])
+  first = texts(cli(*argv, "--new").out)
+  set_config(world, banned_terms=["^p1$"])  # a term that drops the first post, already read, from every reader
+  stop = cli(*argv, "--hook", "stop", stdin=json.dumps({"stop_hook_active": False}))
+  second = texts(cli(*argv, "--new").out)
+  assert first == [f"p{i}" for i in range(1, 21)]
+  assert "1 posts from other builders are unread" in json.loads(stop.out)["reason"]
+  assert second == ["p21"]
+
+
+def test_read_refuses_a_unit_outside_the_plan(board, cli, tmp_path):
+  store, hid, _ = board
+  write_board(store, entry("U08", 1, "p1"))
+  victim = tmp_path / "victim"
+  for unit, rnd in ((str(victim), "1"), ("U99", "1"), ("U07", "0")):
+    for form in ([], ["--new"]):
+      result = cli("messages", "read", "--handoff", hid, "--unit", unit, "--round", rnd, *form)
+      assert result.code == 1 and result.out.strip() != ""
+    hook = cli("messages", "read", "--handoff", hid, "--unit", unit, "--round", rnd, "--hook", "post-tool",
+               stdin=json.dumps({"tool_name": "Bash", "tool_input": {"command": "git commit -m x"}}))
+    assert (hook.code, hook.out) == (0, "")
+  assert not list(tmp_path.glob("victim*")) and not list(store.path("launches", "x").parent.glob("*_messages.json"))
+
+
 @pytest.mark.parametrize("command, fires", [
     ('git commit -m "S1"', True), ("git commit --amend --no-edit", True), ("<push>", True),
     ("git status", False), ("pytest tests/unit/test_u07.py -q", False), ("<push of U08 r1>", False),
