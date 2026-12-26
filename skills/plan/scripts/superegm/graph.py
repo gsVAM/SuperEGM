@@ -65,6 +65,8 @@ BODY_TEMPLATE_BEHAVIOURS = BODY_TEMPLATE.replace("""## Review focus (this unit)
 {{behaviours}}
 """)
 PLACEHOLDERS_BEHAVIOURS = sorted(set(re.findall(r"\{\{\w+\}\}", BODY_TEMPLATE_BEHAVIOURS)))
+FORM_HEADINGS = ("Review focus (this unit)", "Steps", "Behaviours")  # the plan headings that tell a unit's form
+FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 
 
 def register(subparsers):
@@ -78,9 +80,30 @@ def check_template(template: str, forms=frozenset({"1.3.0"})) -> None:
   if (template.splitlines() or [""])[0] != MARKER_LINE:
     raise core.HandoffError(f"issue template must start with the marker line `{MARKER_LINE}`")
   needed = (set(PLACEHOLDERS) if "1.3.0" in forms else set()) | (set(PLACEHOLDERS_BEHAVIOURS) if "1.3.1" in forms else set())
+  if not forms:  # every unit filed: none renders through the template, only the placeholders both forms share are checked
+    needed = set(PLACEHOLDERS) & set(PLACEHOLDERS_BEHAVIOURS)
   missing = sorted(name for name in needed if name not in template)
   if missing:
     raise core.HandoffError(f"issue template lacks {', '.join(missing)}")
+
+
+def unit_headings(lines: list, i: int) -> list:
+  """`(name, line index)` of each form heading (`Review focus (this unit)`, `Steps`, `Behaviours`) standing alone on a
+  line from `i` to the end of the unit (the next unit, a `## ` heading, a generated block or the end), outside code fences."""
+  found, fence = [], None
+  for j in range(i, len(lines)):
+    line = lines[j]
+    if fence is None and (core.UNIT_RE.match(line) or line.startswith("## ") or line.strip() in (core.GEN_START, core.GEN_END)):
+      break
+    mark = FENCE_RE.match(line)
+    if fence is not None:
+      if mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= len(fence):
+        fence = None
+    elif mark:
+      fence = mark.group(1)
+    elif line.rstrip() in FORM_HEADINGS:
+      found.append((line.rstrip(), j))
+  return found
 
 
 class Unit(core.Unit):
@@ -116,12 +139,6 @@ class Plan(core.Plan):
     if i >= len(lines) or lines[i].strip() != name:
       self._fail(min(i, len(lines) - 1), f"{uid}: expected `{name}`")
     return i + 1
-
-  def _next_line(self, lines, i):
-    """The next non-blank line from `i`, stripped, or None."""
-    while i < len(lines) and not lines[i].strip():
-      i += 1
-    return lines[i].strip() if i < len(lines) else None
 
   def _parse_unit(self, lines, i):
     match = core.UNIT_RE.match(lines[i])
@@ -159,12 +176,15 @@ class Plan(core.Plan):
       unit.interfaces.append(lines[i].rstrip())
       i += 1
     i = self._heading(lines, i, uid, "Definition of done")
-    ahead = i  # the form is the first section heading after the Definition of done: `Behaviours`, else the 1.3.0 ones
-    while ahead < len(lines) and core.DOD_RE.match(lines[ahead]):
-      ahead += 1
-    while ahead < len(lines) and not lines[ahead].strip():
-      ahead += 1
-    unit.form = "1.3.1" if ahead < len(lines) and lines[ahead].strip() == "Behaviours" else "1.3.0"
+    present = unit_headings(lines, i)  # the unit's form headings, the whole unit through, outside code fences
+    names = [name for name, _ in present]
+    if "Behaviours" in names and len(set(names)) > 1:
+      other = "Steps" if "Steps" in names else "Review focus (this unit)"
+      self._fail(next(j for name, j in present if name == "Behaviours"),
+                 f"{uid}: a `{other}` section and a `Behaviours` section: a unit holds one")
+    if not names:
+      self._fail(i, f"{uid}: neither a `Steps` nor a `Behaviours` section")
+    unit.form = "1.3.1" if "Behaviours" in names else "1.3.0"
     fixed = FIXED_DOD_1_BEHAVIOURS if unit.form == "1.3.1" else FIXED_DOD_1
     while i < len(lines) and core.DOD_RE.match(lines[i]):
       number, item = int(core.DOD_RE.match(lines[i]).group(1)), core.DOD_RE.match(lines[i]).group(2).strip()
@@ -178,37 +198,27 @@ class Plan(core.Plan):
       i += 1
     if len(unit.dod) < 2:
       self._fail(i, f"{uid}: definition of done needs item 1 and a `Run`, `Exists` or CI item")
-    both = f"{uid}: a `Steps` section and a `Behaviours` section: a unit holds one"
-    neither = f"{uid}: neither a `Steps` nor a `Behaviours` section"
     if unit.form == "1.3.1":
       i = self._heading(lines, i, uid, "Behaviours")
       start = i
       while i < len(lines) and lines[i] != "Decide before build" and not core.UNIT_RE.match(lines[i]) \
           and not lines[i].startswith("## "):
         i += 1
-      if any(l.strip() in ("Review focus (this unit)", "Steps") for l in lines[start:i]):
-        self._fail(start, both)
       unit.behaviours = "\n".join(lines[start:i]).strip("\n")
       if not unit.behaviours:
         self._fail(start, f"{uid}: empty Behaviours")
     else:
-      if self._next_line(lines, i) == "Decide before build":
-        self._fail(i, neither)
       i = self._heading(lines, i, uid, "Review focus (this unit)")
       while i < len(lines) and lines[i].startswith("- "):
         unit.review_focus.append(lines[i].rstrip())
         i += 1
-      if self._next_line(lines, i) == "Behaviours":
-        self._fail(i, both)
-      if self._next_line(lines, i) != "Steps":
-        self._fail(i, neither)
+      if "Steps" not in names:
+        self._fail(i, f"{uid}: neither a `Steps` nor a `Behaviours` section")
       i = self._heading(lines, i, uid, "Steps")
       start = i
       while i < len(lines) and lines[i] != "Decide before build" and not core.UNIT_RE.match(lines[i]) \
           and not lines[i].startswith("## "):
         i += 1
-      if any(l.strip() == "Behaviours" for l in lines[start:i]):
-        self._fail(start, both)
       unit.steps = "\n".join(lines[start:i]).strip("\n")
       if not unit.steps:
         self._fail(start, f"{uid}: empty Steps")
