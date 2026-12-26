@@ -344,3 +344,21 @@ def test_hook_forms_exit_zero_on_every_error(board, cli, fault, form):
     assert result.code == 1 and result.out.strip() != ""
   if fault == "messages.jsonl is a directory":
     assert messages.launch_text(store, hid, "U07", 1) == ""
+
+
+@pytest.mark.parametrize("damage", ["a directory", "not JSON", "no read key", "read is not a line number"])
+def test_a_damaged_cursor_is_not_read_as_no_cursor(board, cli, damage):
+  store, hid, _ = board
+  write_board(store, entry("U08", 1, "p1"))
+  cursor = store.path("launches", "U07_r1_messages.json")
+  cursor.parent.mkdir(parents=True, exist_ok=True)
+  if damage == "a directory":
+    cursor.mkdir()
+  else:
+    cursor.write_text({"not JSON": "{", "no read key": "{}", "read is not a line number": '{"read": "x"}'}[damage], encoding="utf-8")
+  argv = ("messages", "read", "--handoff", hid, "--unit", "U07", "--round", "1")
+  stop = cli(*argv, "--hook", "stop", stdin=json.dumps({"stop_hook_active": False}))
+  tool = cli(*argv, "--hook", "post-tool", stdin=json.dumps({"tool_name": "Bash", "tool_input": {"command": "git commit -m x"}}))
+  new = cli(*argv, "--new")
+  assert (stop.code, stop.out, tool.code, tool.out) == (0, "", 0, "")  # the hooks stay silent, the Stop hook blocks nothing
+  assert new.code == 1 and new.out.strip() != ""
