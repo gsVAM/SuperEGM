@@ -1,6 +1,6 @@
 # Credits and licence
 
-<!-- Modified by SuperEGM (gsVAM), 2026: moved word for word out of README.md ("Credits and lineage", "Licence") when the README became a landing page; links rewritten for this folder; the Licence paragraph lists the new docs pages. -->
+<!-- Modified by SuperEGM (gsVAM), 2026: moved word for word out of README.md ("Credits and lineage", "Licence") when the README became a landing page; links rewritten for this folder; the Licence paragraph lists the new docs pages; the Licence paragraph lists resources/document_standards/zoom-out-standard.md (1.3.1 design section 8, U130). -->
 
 [← SuperEGM](../README.md) · [All documentation](../README.md#documentation)
 
