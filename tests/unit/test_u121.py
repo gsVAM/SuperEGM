@@ -138,3 +138,23 @@ def test_scan_behaviour_rule(world, lines, run_item, test_scope, refused):
     assert not any(": U01: " in p for p in problems)
     assert any(p.startswith("behaviour: U02: ") for p in problems) is refused, problems
     assert not any(p.split(":", 1)[0] in ("review-focus", "review-focus-test", "step-group", "step-scope") and ": U02: " in p for p in problems)
+
+
+def test_scan_refuses_a_body_whose_form_differs_from_its_unit(world):
+    # a repository template with `{{review_focus}}`, `{{steps}}` and `{{behaviours}}` each under its own heading, over U01 (Steps) and U02 (Behaviours, clean under the `behaviour` rule):
+    # dual: graph and scan of that plan; moved: the same with `{{behaviours}}` under `## Notes` instead of `## Behaviours`
+    spec, sha, plan, card = planned(world, (UNITS[0], u02_with([B1, "- B2: a negative input — exits 1 (§3.2)"])))
+    use_template(world, DUAL_TEMPLATE)
+    assert graph(world, plan, card)[0] == 0
+    dual_scan_code, dual_scan_out = world.run("scan", "--plan", plan)
+    dual_u01, dual_u02 = body_of(world, "U01"), body_of(world, "U02")
+    use_template(world, DUAL_TEMPLATE.replace("## Behaviours\n{{behaviours}}", "## Notes\n{{behaviours}}"))
+    assert graph(world, plan, card)[0] == 0
+    moved_scan_code, moved_scan_out = world.run("scan", "--plan", plan)
+    moved_u02 = body_of(world, "U02")
+    assert not any(l.strip() for l in body.sections(dual_u02)["Steps"] + body.sections(dual_u02)["Review focus (this unit)"])
+    assert not any(l.strip() for l in body.sections(dual_u01)["Behaviours"])
+    assert body.form(dual_u02) == "1.3.1" and body.form(dual_u01) == "1.3.0" and dual_scan_code == 0, dual_scan_out
+    assert body.form(moved_u02) == "1.3.0" and moved_scan_code == 1
+    assert any(": U02: " in l for l in moved_scan_out.splitlines())
+    assert any(l.startswith("form: U02: ") for l in moved_scan_out.splitlines()) and not any(": U01: " in l for l in moved_scan_out.splitlines())
