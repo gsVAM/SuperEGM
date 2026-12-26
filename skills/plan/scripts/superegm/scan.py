@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by the elephant-goldfish-model Astra fork (gsVAM), 2026.
-# Modified by SuperEGM (gsVAM), 2026: the section 9.1 body rules, one named rule per line, over the graph module's bodies; amendment 9's warning values (U29); 1.2.1-pre.1 P3's line cites (section 6.5); the `units` limits registered, validated and refused over, and the bytes warning dropped (U42); the ruler check reads the decision's mode, else the frozen, else `config.mode` (U43); `names_of` strips backticks, the one reader of an interface name (U96); an unfiled unit measured at its carried Design range (U90).
+# Modified by SuperEGM (gsVAM), 2026: the section 9.1 body rules, one named rule per line, over the graph module's bodies; amendment 9's warning values (U29); 1.2.1-pre.1 P3's line cites (section 6.5); the `units` limits registered, validated and refused over, and the bytes warning dropped (U42); the ruler check reads the decision's mode, else the frozen, else `config.mode` (U43); `names_of` strips backticks, the one reader of an interface name (U96); an unfiled unit measured at its carried Design range (U90); U121's `behaviour` rule and the form of a body (1.3.1 design section 3.2).
 
 """superegm scan: the body rules of spec section 9.1, one `<rule>: <unit>: <line>` per problem.
 The one exception is a `units:` line, a `units.*` config value out of range: it names no unit (spec section 6)."""
@@ -10,6 +10,7 @@ from pathlib import Path
 
 import superegm as core
 from superegm import graph
+from superegm.orient import TEST_RE
 
 WRITES = frozenset(['file'])  # the store kinds this subcommand writes: the derived `plan/scan/<unit>.json`
 CONFIG_DEFAULTS = {"units": {"max_body_kb": 25, "max_files": 10, "max_steps": 16}}  # its own config key (spec section 6)
@@ -23,6 +24,9 @@ CHECKBOX_RE = re.compile(r"^\s*- \[[ xX]\]")
 CITE_RE = re.compile(r"(?<![\w./-])([\w./-]*\w\.[A-Za-z]\w*):\d+")  # a `path:<line>` code cite
 SCOPE_CITES = 10  # more cites than this into the unit's own Scope paths warns (spec section 6.5)
 FOCUS_RE = re.compile(r"^- (U\d{2,}): .+; pinned by `([^`]+)`$")
+BEHAVIOUR_LINE_RE = re.compile(r"^- B(\d+): \S.*$")
+NONE_LINE_RE = re.compile(r"^- none: \S.*$")
+BEHAVIOUR_CITE_RE = re.compile(r"\(§[^)\s][^)]*\)")
 PLACEHOLDERS = ("TBD", "handle edge cases", "add appropriate validation", "write tests for the above")
 
 
@@ -134,6 +138,37 @@ def rule_interface_cite(uid, body, handoff):
           if line.startswith(("- Consumes: ", "- Produces: ")) and CITE_RE.search(line)]
 
 
+def rule_behaviour(uid, body, handoff):
+  """A 1.3.1 unit's `Behaviours` lines (spec section 3.2): well formed, numbered from B1 with no gap, each citing the spec,
+  no `none` line beside a `B<n>` line; a `B<n>` line needs a DoD `Run` item and a test file in the unit's Scope."""
+  if handoff.plan.units[uid].form != "1.3.1" or core.body.form(body) != "1.3.1":  # a form mismatch is the `form` rule's
+    return []
+  problems, numbered, nones = [], 0, 0
+  for line in (l.strip() for l in core.body.sections(body).get("Behaviours", []) if l.strip()):
+    match = BEHAVIOUR_LINE_RE.match(line)
+    if match:
+      numbered += 1
+      if int(match.group(1)) != numbered:
+        problems.append(f"behaviour: {uid}: id out of sequence, expected B{numbered}: {line}")
+      if not BEHAVIOUR_CITE_RE.search(line):
+        problems.append(f"behaviour: {uid}: no (§…) citation: {line}")
+    elif NONE_LINE_RE.match(line):
+      nones += 1
+    else:
+      problems.append(f"behaviour: {uid}: malformed, expected `- B<n>: <input or situation> — <expected outcome> (§<spec section>)`: {line}")
+  if nones and numbered:
+    problems.append(f"behaviour: {uid}: a `none` line beside a `B<n>` line")
+  if nones > 1:
+    problems.append(f"behaviour: {uid}: more than one `none` line")
+  if numbered:
+    if not any(kind == "run" for _, kind, _ in core.body.dod_items(body)):
+      problems.append(f"behaviour: {uid}: a `B<n>` line but no DoD `Run` item")
+    files = [p for p, _ in handoff.plan.units[uid].scope if "." in p.split("/")[-1]]  # a path reads as a file when its last segment holds a `.`
+    if not any(TEST_RE.search(p) for p in files):
+      problems.append(f"behaviour: {uid}: a `B<n>` line but no test file in Scope")
+  return problems
+
+
 def rule_decision_blocking(uid, body, handoff):
   answered = handoff.state.get("decisions") or {}
   problems = [f"decision-blocking: {uid}: {d['id']} {d['question']}" for d in handoff.plan.units[uid].decisions
@@ -154,11 +189,14 @@ RULES = {"checkbox": rule_checkbox, "placeholder": rule_placeholder,
          "consumes-undefined": rule_consumes_undefined, "consumes-producer": rule_consumes_producer,
          "global-constraints": rule_global_constraints, "review-focus": rule_review_focus,
          "review-focus-test": rule_review_focus_test, "step-group": rule_step_group,
-         "step-scope": rule_step_scope, "interface-cite": rule_interface_cite, "decision-blocking": rule_decision_blocking}
+         "step-scope": rule_step_scope, "behaviour": rule_behaviour, "interface-cite": rule_interface_cite,
+         "decision-blocking": rule_decision_blocking}
+ONLY_1_3_0 = ("review-focus", "review-focus-test", "step-group", "step-scope")  # the rules of a 1.3.0 body (spec section 3.2)
 
 
 def scan_body(uid: str, body: str, handoff: graph.Handoff) -> list:
-  return [problem for rule in RULES.values() for problem in rule(uid, body, handoff)]
+  form = core.body.form(body)
+  return [problem for name, rule in RULES.items() if form == "1.3.0" or name not in ONLY_1_3_0 for problem in rule(uid, body, handoff)]
 
 
 def numbers(uid: str, body: str, handoff: graph.Handoff) -> dict:
