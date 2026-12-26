@@ -577,3 +577,20 @@ def test_invariants_carry_the_fix_route_and_behaviours():
     assert s in text, s
   assert "A stale neighbouring file is reported, not fixed." not in text
   assert "DoD runs" in hold and "behaviour and fix runs" in hold
+
+
+ALGORITHM = ["Question every requirement", "Delete", "Simplify", "Accelerate", "Automate last"]
+
+
+def test_workflow_describes_behaviours_and_the_board():
+  # a plan names each unit's behaviours and its builder writes the tests; the foreman runs each behaviour's test on the base (it must fail) and the head (it must pass); a bug outside Scope may be fixed through `### Fixes`; builders share a message board, archived on the tracking issue; a unit holds at most 16 behaviours; a Steps-form unit keeps `tdd-order`; zoom-out reviews by The Algorithm's five steps in order; no release number; text: docs/workflow.md's body, provenance comments left out, whitespace folded
+  text = own("docs/workflow.md")
+  for absent in ("step-by-step recipe", "Builders commit `test(S2)` before `feat(S2)`", "test-first plan", "checks the test-first order",
+                 "test-first order checked", "16 steps", "TDD commits"):
+    assert absent not in text, absent
+  for s in ("| **Message board** |", "behaviours", "fails on the base", "passes on the head", "`### Fixes`", "16 behaviours",
+            "`units.max_steps`", "`tdd-order`", "Steps form", "The Algorithm"):
+    assert s in text, s
+  at = [text.find(step, text.index(ALGORITHM[0])) for step in ALGORITHM]
+  assert -1 not in at and at == sorted(at)
+  assert "1.3.1" not in text and "1.3.0" not in text
