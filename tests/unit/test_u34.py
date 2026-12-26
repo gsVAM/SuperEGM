@@ -1,5 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U34's tests: the team brainstorm (the brainstorm.team key, the cartographer, the teammates' briefs, the skill's team mode and the platform's agent-teams facts).
+# Modified by SuperEGM (gsVAM), 2026: U130's tests: zoom-out applies The Algorithm (1.3.1 design section 8): the standard, the persona's two modes and the Skeptic's lenses.
 
 """U34: the team brainstorm."""
 
@@ -158,3 +159,29 @@ ROUND_4 = [("skills/brainstorming/SKILL.md", n) for n in (
 @pytest.mark.parametrize("path, needle", ROUND_4)
 def test_round_4_review_prose(path, needle):
   assert needle in (ROOT / path).read_text(encoding="utf-8"), needle
+
+
+NAMES = ("Question every requirement", "Delete", "Simplify", "Accelerate", "Automate last")  # The Algorithm, in order (spec §8)
+STANDARD = ROOT / "resources/document_standards/zoom-out-standard.md"
+PERSONA = ROOT / "agents/zoom-out.md"
+
+
+@pytest.mark.parametrize("step, needles", [
+    ("Question every requirement", ("the owner's words", "an earlier version had it", "Project Alignment", "Symptom vs. Root Cause")),
+    ("Delete", ("Codebase Reuse", "this already exists, so delete the new one")),
+    ("Simplify", ("YAGNI", "Premature Optimization", "Minimalist Data Flow", "Architectural Dead-Ends", "Workarounds vs. Structural Fixes",
+                  "Right Placement", "Pattern Consistency", "Platform Standards", "Anti-Patterns")),
+    ("Accelerate", ("waits, round trips and serial gates",)),
+    ("Automate last", ("steps 1 to 4",)),
+])
+def test_the_standard_applies_the_five_steps_in_order(step, needles):
+  # step 0 (the context check) and the altitude ground rule come first, then the five steps in order; a step's part runs from its name to the next step's name, the last to the end of the file
+  text = STANDARD.read_text(encoding="utf-8")
+  starts = [text.index(n) for n in NAMES]
+  assert starts == sorted(starts)
+  assert text.index("## 0. Context Sufficiency") < starts[0] and text.index("Premature Detail") < starts[0]
+  assert "A later step's finding about something an earlier step would delete is not reported" in text
+  i = NAMES.index(step)
+  part = text[starts[i]:(starts + [len(text)])[i + 1]]
+  assert all(n in part for n in needles), [n for n in needles if n not in part]
+
