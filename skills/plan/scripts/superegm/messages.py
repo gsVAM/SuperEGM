@@ -244,8 +244,8 @@ def text_problems(text: str, config: dict) -> list:
     problems.append("the text is empty")
   if len(text) > MAX_CHARS:
     problems.append(f"the text is {len(text)} characters, over {MAX_CHARS}")
-  if any(c != "\n" and unicodedata.category(c) == "Cc" for c in text):
-    problems.append("the text holds a control character other than a newline")
+  if any(c != "\n" and unicodedata.category(c) in ("Cc", "Zl", "Zp") for c in text):  # Zl and Zp: U+2028 and U+2029, which `splitlines` breaks a line at
+    problems.append("the text holds a control character or line separator other than a newline")
   if "```" in text:
     problems.append("the text holds a run of three backticks")
   return problems + core.scan_text(text, config, "post", label="post", limit=None)
@@ -254,7 +254,7 @@ def text_problems(text: str, config: dict) -> list:
 def post(st: core.Store, args) -> int:
   hs = core.handoff_store(st, st.handoff_id)
   try:
-    text = Path(args.file).read_bytes().decode("utf-8").rstrip("\n")
+    text = Path(args.file).read_bytes().decode("utf-8")  # the file's text, as it is
   except (OSError, UnicodeDecodeError) as error:
     raise core.HandoffError(f"messages: {args.file}: cannot read the post's text ({error})") from error
   problems = text_problems(text, st.config or core.DEFAULT_CONFIG)
