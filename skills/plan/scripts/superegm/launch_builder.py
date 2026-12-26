@@ -167,29 +167,12 @@ def prepare(args, card):
   ignored = []  # the comments and review bodies an author rule leaves out, journaled once the prompt is written (U108)
   audit = AUDIT_LINE.format(owner=record["launched"].get("by", "unknown"),  # a pre-upgrade mark records no login
                             runcard=args.runcard, unit=unit, handoff=st.handoff_id)
-  # the board as the launch starts, its read cursor set at the board's end so no hook or read repeats it (U126)
-  board = messages.launch_text(st, st.handoff_id, unit, rnd) if st.handoff_id else ""
-  text = prompt_text(number, unit, issue_body, orders_text(tools, launched_gh, builder_config["max_subagent_calls"], str(bin_dir / "superegm-precheck"),
-                                                           merge=merge is not None, attempts=attempts, push=str(bin_dir / "superegm-push"),
-                                                           messages=str(bin_dir / "superegm-messages")), orient_text, comments, reviews, pr, builder, audit, pr_block,
-                     spec_range=range_text, owners=config.get("owners") or [], foreman=foreman_data,
-                     amendments=amendments_for(st, unit, issue_body), corrections=corrections, ignored=ignored, board=board)
-  if merge:
-    text = text.rstrip("\n") + "\n\n---\n\n" + merge_brief(merge, base_commit, conflicts)
   # the builder's `# Repository instructions`, the handoff's frozen files, rendered once per card and placed last (U37)
   manifest, section = instructions.render_stored(st, "builder", "local", card=args.runcard, handoff_id=st.handoff_id)
-  if section:
-    text = text.rstrip("\n") + "\n\n---\n\n" + section
   worktree = add_worktree(handoff.repo_root, st, unit, rnd, branch, pr)
   profile_dir = str(Path(config["builder"]["profile_dir"]).expanduser())
   resume = resume_or_fresh(load_launches(st, unit), pair, profile_dir, manifest)  # spec 1.2.1 section 6.2 (U63)
-  if "resumed_from" in resume:  # one opening line: the resumed session remembers the earlier rounds' paths
-    text = (f"This round's worktree is {worktree}; paths from earlier rounds (their worktrees, prompt files and gh "
-            "shim) are stale.\n") + text
   prompt = st.path("launches", f"{unit}_r{rnd}_prompt.md")
-  core.atomic_write(prompt, text)
-  for line in ignored:
-    core.journal(st, line)
   write_precheck(st, unit, rnd, handoff.repo_root)  # every launch, the machine-account path included (U67)
   write_messages(st, unit, rnd, handoff.repo_root)  # every launch: the board's four forms, beside the precheck (U126)
   settings = write_settings(st, unit, rnd, bin_dir / "superegm-messages")  # the board's two hooks; unwritable: refused (U126)
@@ -222,6 +205,24 @@ def prepare(args, card):
                       kick=kick, settings=settings)
   if kick:
     line += "\n" + kick  # after `.exit`; the trap runs the same line on TERM
+  # the board and the prompt last, past every refusal: `launch_text` sets this round's read cursor at the board's end,
+  # and a re-run refused after it would move the cursor of a builder still running on that round (U126 review)
+  board = messages.launch_text(st, st.handoff_id, unit, rnd) if st.handoff_id else ""
+  text = prompt_text(number, unit, issue_body, orders_text(tools, launched_gh, builder_config["max_subagent_calls"], str(bin_dir / "superegm-precheck"),
+                                                           merge=merge is not None, attempts=attempts, push=str(bin_dir / "superegm-push"),
+                                                           messages=str(bin_dir / "superegm-messages")), orient_text, comments, reviews, pr, builder, audit, pr_block,
+                     spec_range=range_text, owners=config.get("owners") or [], foreman=foreman_data,
+                     amendments=amendments_for(st, unit, issue_body), corrections=corrections, ignored=ignored, board=board)
+  if merge:
+    text = text.rstrip("\n") + "\n\n---\n\n" + merge_brief(merge, base_commit, conflicts)
+  if section:
+    text = text.rstrip("\n") + "\n\n---\n\n" + section
+  if "resumed_from" in resume:  # one opening line: the resumed session remembers the earlier rounds' paths
+    text = (f"This round's worktree is {worktree}; paths from earlier rounds (their worktrees, prompt files and gh "
+            "shim) are stale.\n") + text
+  core.atomic_write(prompt, text)
+  for note in ignored:
+    core.journal(st, note)
   # the one behaviour (amendment 10): the wrapper started detached, then the launch recorded `running`
   pid = start_detached(["/bin/sh", "-c", line], st.path("launches", f"{unit}_r{rnd}.log"), dict(os.environ))
   launches = load_launches(st, unit)
