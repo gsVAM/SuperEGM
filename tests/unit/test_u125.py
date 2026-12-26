@@ -110,6 +110,8 @@ def fill(store, valid, invalid=0):
 @pytest.mark.parametrize("text, case, ok", [
     ("x" * 500, "", True), ("x" * 501, "", False), ("", "", False),
     ("a\nb", "", True), ("a\tb", "", False), ("a\rb", "", False), ("a\x1bb", "", False),
+    ("x" * 500 + "\n", "", False), ("note\n", "", True),  # the file's text, a final newline included, is the post
+    ("a b", "", False), ("a b", "", False), ("a\x85b", "", False),  # the first two hold the characters U+2028 and U+2029 themselves, the line breaks `splitlines` knows beyond \r
     ("``", "", True), ("a ``` b", "", False),
     ("see `@scope/pkg`", "", True), ("ping @someone", "", False), ("=======", "", False), ("a secret-word here", "", False),
     ("hello", "1,999 valid posts", True), ("hello", "2,000 valid posts", False), ("hello", "2,000 lines, one of them invalid", True),
