@@ -231,13 +231,21 @@ def cursor_path(hs: core.Store, unit: str, rnd: int) -> Path:
 
 
 def load_cursor(hs: core.Store, unit: str, rnd: int) -> int:
-  """The line of the board the launch reads next (`0` for a launch with no cursor yet). A line number, which the
-  config and the plan, that decide which lines hold a valid post, do not move."""
+  """The line of the board the launch reads next (`0` for a launch with no cursor file yet). A line number, which the
+  config and the plan, that decide which lines hold a valid post, do not move. A cursor that cannot be read, or holds
+  no line number, is a fault and never a cursor at `0`, which would show again what the launch has read."""
+  path = cursor_path(hs, unit, rnd)
   try:
-    count = json.loads(core.read_text(cursor_path(hs, unit, rnd)))["read"]
-  except (OSError, ValueError, KeyError, TypeError):
+    text = core.read_text(path)
+  except FileNotFoundError:
     return 0
-  return count if type(count) is int and count >= 0 else 0
+  try:
+    line = json.loads(text)["read"]
+  except (ValueError, KeyError, TypeError):
+    line = None
+  if type(line) is not int or line < 0:
+    raise core.HandoffError(f"messages: {path}: the read cursor holds no line number")
+  return line
 
 
 def save_cursor(hs: core.Store, unit: str, rnd: int, line: int) -> None:
