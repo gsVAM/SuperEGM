@@ -39,7 +39,7 @@ def register(subparsers):
   rd.add_argument("--unit", required=True)
   rd.add_argument("--round", required=True, type=int)
   rd.add_argument("--new", action="store_true", help="only the posts after the launch's read cursor, moving it")
-  rd.add_argument("--hook", choices=("post-tool",), help="Claude Code hook JSON; reads the hook's payload on stdin")
+  rd.add_argument("--hook", choices=("post-tool", "stop"), help="Claude Code hook JSON; reads the hook's payload on stdin")
   p.set_defaults(run=run, writes=WRITES)
 
 
@@ -89,7 +89,32 @@ def hook(args) -> int:
     text = new_text(core.handoff_store(st, st.handoff_id), valid_posts(st, st.handoff_id), args.unit, args.round)
     if text:
       print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}))
+  elif args.hook == "stop" and not payload.get("stop_hook_active"):
+    block = stop_block(find_store(args), args)
+    if block:
+      print(json.dumps(block))
   return 0
+
+
+# `{{messages}}` is the launch's `superegm-messages` script; a block's reason never carries a post's text
+STOP_CLOSING = "Before you stop, post your closing note for your successor: write it to a file and run `{{messages}} post --closing <file>`."
+STOP_UNREAD = "{count} posts from other builders are unread: run `{{messages}} read --new`."
+
+
+def stop_block(st: core.Store, args) -> dict | None:
+  """The Stop hook's block, naming what is due before this launch stops: its closing post, and the posts of other
+  builders it has not read (a count, moving no cursor); None when nothing is due."""
+  posts = valid_posts(st, st.handoff_id)
+  hs = core.handoff_store(st, st.handoff_id)
+  cursor = load_cursor(hs, args.unit, args.round)
+  unread = sum(1 for i, p in enumerate(posts) if i >= cursor and not own_round(p, args.unit, args.round))
+  reasons = [] if any(own_round(p, args.unit, args.round) and p["closing"] for p in posts) else [STOP_CLOSING]
+  if unread:
+    reasons.append(STOP_UNREAD.replace("{count}", str(unread)))
+  if not reasons:
+    return None
+  script = st.path("launches", f"{args.unit}_r{args.round}_bin", "superegm-messages")
+  return {"decision": "block", "reason": core.substitute(" ".join(reasons), {"messages": str(script)})}
 
 
 def fires(payload: dict, args) -> bool:
