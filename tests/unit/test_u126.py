@@ -6,6 +6,7 @@ and U08 (the 1.3.0 unit form), `launch`, and `launch-builder` for U07 with the w
 
 import json
 import os
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -160,3 +161,26 @@ def test_prompt_carries_the_message_board(world, monkeypatch, spawn_fake, tmp_pa
     assert prompt.index("\n\n---\n\n# Owner notes\n\n") < prompt.index(BOARD)
     assert PREAMBLE in section and "hello from U08" in section and section.count("```") == 2
   assert new_out == "" and "after launch" in later_out and "hello from U08" not in later_out
+
+
+def test_launch_passes_a_settings_file_with_two_hooks(world, monkeypatch, spawn_fake):
+  # after launch-builder for U07 round 1: settings_path, the settings file in <bin>, and settings, its JSON; script: <bin>/superegm-messages; line: the launch entry's `command`; refused: launch-builder for U07 round 2 where that round's settings file cannot be written; launches_after: U07's launch entries after it
+  s, card, hid = seeded(world, monkeypatch)
+  assert launch_u07(world, s, card).code == 0
+  bin_dir = s.path("launches", f"{UNIT}_r1_bin")
+  script = bin_dir / "superegm-messages"
+  line = launches_of(s)[-1]["command"]
+  settings_path = Path(line.split("--settings '", 1)[1].split("'", 1)[0]) if "--settings '" in line else bin_dir / "settings.json"
+  settings = json.loads(settings_path.read_text(encoding="utf-8")) if settings_path.is_file() else {"hooks": {}}
+  Path(launches_of(s)[-1]["result_file"] + ".exit").write_text("0\n", encoding="utf-8")  # round 1 ended
+  blocked = s.path("launches", f"{UNIT}_r2_bin", settings_path.name)
+  blocked.mkdir(parents=True)  # a directory where round 2's settings file goes: it cannot be written
+  refused = launch_u07(world, s, card, rnd=2)
+  launches_after = launches_of(s)
+  hooks = settings["hooks"]
+  assert set(hooks) == {"PostToolUse", "Stop"} and hooks["PostToolUse"][0]["matcher"] == "Bash"
+  assert shlex.split(hooks["PostToolUse"][0]["hooks"][0]["command"]) == [str(script), "read", "--hook", "post-tool"]
+  assert shlex.split(hooks["Stop"][0]["hooks"][0]["command"]) == [str(script), "read", "--hook", "stop"]
+  assert all(h["hooks"][0]["type"] == "command" for h in (hooks["PostToolUse"][0], hooks["Stop"][0]))
+  assert settings_path.parent == script.parent and f"--settings '{settings_path}'" in line
+  assert refused.code == 1 and not any(e["round"] == 2 and e["status"] == "running" for e in launches_after), refused.out
