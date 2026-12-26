@@ -1305,3 +1305,17 @@ def test_change_review_reads_the_behaviours_map():
   for needle in ("`### Behaviours`", "would pass for a wrong implementation", "asserts less than the behaviour states",
                  "runs more than the tests pinning its behaviour", "matches none of the tests pinning its behaviour", "the unit's objective", "`none` reason"):
     assert needle in step5, needle
+
+
+def test_change_review_exempts_a_declared_fix_and_names_prepares_files():
+  # spec §4.4: step 4 and the out-of-Scope vector exempt a `### Fixes` path unless it is not product source, and a fix whose test misses its bug or that adds a feature is a medium;
+  # the 1.3.1 changes are read behind §3.2's form test; the file names are prepare's in both forms; text: agents/change-review.md; step4: its step 4 to its step 5; vector: its **Out-of-scope change** line
+  text = " ".join((ROOT / "agents/change-review.md").read_text(encoding="utf-8").split())
+  step4 = text.split("4. **Check the scope**")[1].split("5. **Check behaviour against tests**")[0]
+  vector = text.split("* **Out-of-scope change**")[1].split("* **")[0]
+  assert "`### Fixes`" in step4 and "not product source" in step4 and "`### Fixes`" in vector
+  assert "adds a feature rather than repairing behaviour" in text and "does not check the bug it names" in text
+  assert "a `- B<n>:` or `- none:` line" in text  # §3.2's form test
+  for name in ("`r<n>/diff`", "`r<n>/ci.json`", "`r<n>/pr_body.md`"):
+    assert name in text, name
+  assert "pr_<n>_r<r>.diff" not in text and "ci_<n>_r<r>.json" not in text
