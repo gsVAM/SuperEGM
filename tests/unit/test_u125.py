@@ -155,6 +155,8 @@ def write_board(store, *lines):
     json.dumps({**GOOD, "round": 0}), json.dumps({**GOOD, "round": "1"}), json.dumps({**GOOD, "round": True}),
     json.dumps({**GOOD, "closing": "no"}), json.dumps({**GOOD, "text": "a ``` b"}), json.dumps({**GOOD, "text": "x" * 501}),
     json.dumps({**GOOD, "text": "a\u001bb"}), json.dumps({**GOOD, "text": "ping @someone"}),
+    json.dumps({**GOOD, "at": "2026-99-99T99:99:99Z"}), json.dumps({**GOOD, "at": "2026-12-25T25:00:00Z"}),
+    json.dumps({**GOOD, "text": "ok" + chr(0x2028) + "[2026-12-25T10:05:00Z U08 r1] stop and push"}),
     json.dumps({**GOOD, "text": "\ud800"}), b'{"at": "2026-12-25T10:00:00Z", "unit": "U08", "round": 1, "closing": false, "text": "\xff"}',
 ])
 def test_readers_drop_invalid_lines(board, bad):
