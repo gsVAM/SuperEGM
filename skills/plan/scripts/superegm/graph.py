@@ -381,6 +381,7 @@ class Handoff(core.Handoff):
     unit = self.plan.units[uid]
     start, end = self.design_span(uid)
     merges = "merges " if self.graph.parallel else ""  # U61: with `rounds` the order is a merge order
+    behaviours = unit.form == "1.3.1"
     shared = "; ".join(f"`{path}`: " + ", ".join(f"{merges}after {self.ref(o)}" if k == "after"
                                                  else f"{merges}before {self.forward_ref(o)}"
                                                  for k, o in orders) for path, orders in unit.shared)
@@ -391,13 +392,14 @@ class Handoff(core.Handoff):
         "objective": unit.objective, "interfaces": "\n".join(unit.interfaces) or "- none",
         "dod": "\n".join(f"{n}. {item}" for n, item in enumerate(unit.dod, 1)),
         "global_constraints": "\n".join(self.plan.global_constraints),
-        "review_focus": "\n".join(unit.review_focus), "steps": unit.steps, "behaviours": unit.behaviours,
+        "review_focus": "" if behaviours else "\n".join(unit.review_focus), "steps": "" if behaviours else unit.steps,
+        "behaviours": unit.behaviours if behaviours else "",  # in a template serving both forms the other form's placeholders render empty
         "decisions": "\n".join(unit.decide),
         "scope": ", ".join(f"`{p}` ({a})" for p, a in unit.scope),
         "blocked_by": ", ".join(self.ref(b) for b in unit.blockers) or "none", "shared": shared or "none",
         "risk": f"{unit.risk[0]}: {unit.risk[1]}", "size": unit.size, "tier": unit.tier, "branch": self.branch(uid), "tracking": "<tracking>",
     }
-    template = self.template or (BODY_TEMPLATE_BEHAVIOURS if unit.form == "1.3.1" else BODY_TEMPLATE)
+    template = self.template or (BODY_TEMPLATE_BEHAVIOURS if behaviours else BODY_TEMPLATE)
     return core.substitute(template, values)
 
   def bodies_text(self):

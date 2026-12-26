@@ -138,6 +138,12 @@ def rule_interface_cite(uid, body, handoff):
           if line.startswith(("- Consumes: ", "- Produces: ")) and CITE_RE.search(line)]
 
 
+def rule_form(uid, body, handoff):
+  """The rendered body reads as its plan unit's form (spec section 3.2): a template that puts `{{behaviours}}` under another heading does not."""
+  read, planned = core.body.form(body), handoff.plan.units[uid].form
+  return [] if read == planned else [f"form: {uid}: the body reads as {read} but the unit is {planned}"]
+
+
 def rule_behaviour(uid, body, handoff):
   """A 1.3.1 unit's `Behaviours` lines (spec section 3.2): well formed, numbered from B1 with no gap, each citing the spec,
   no `none` line beside a `B<n>` line; a `B<n>` line needs a DoD `Run` item and a test file in the unit's Scope."""
@@ -185,7 +191,7 @@ def rule_decision_blocking(uid, body, handoff):
 
 # The code-aware body rules, one problem `<rule>: <unit>: <line or reason>` each;
 # `body-size`, `banned-term`, `mention`, `merge-marker` and `dod-missing` are `scan_text`'s raw rules.
-RULES = {"checkbox": rule_checkbox, "placeholder": rule_placeholder,
+RULES = {"form": rule_form, "checkbox": rule_checkbox, "placeholder": rule_placeholder,
          "consumes-undefined": rule_consumes_undefined, "consumes-producer": rule_consumes_producer,
          "global-constraints": rule_global_constraints, "review-focus": rule_review_focus,
          "review-focus-test": rule_review_focus_test, "step-group": rule_step_group,
