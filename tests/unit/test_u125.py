@@ -261,3 +261,31 @@ def test_post_tool_hook_fires_on_commit_and_push(board, cli, command, fires):
     assert again == "" and after == []
   else:
     assert result.out == "" and again == "" and after == ["q1", "q2", "q3"]
+
+
+@pytest.mark.parametrize("active, closing, unread, due", [
+    (True, False, 3, set()), (False, False, 3, {"closing", "unread"}), (False, True, 25, {"unread"}),
+    (False, False, 0, {"closing"}), (False, True, 0, set()),
+])
+def test_stop_hook_names_what_is_due(board, cli, active, closing, unread, due):
+  store, hid, _ = board
+  script = store.path("launches", "U07_r1_bin", "superegm-messages")
+  cursor = store.path("launches", "U07_r1_messages.json")
+  cursor.parent.mkdir(parents=True, exist_ok=True)
+  cursor.write_text('{"read": 0}\n', encoding="utf-8")
+  write_board(store, *([entry("U07", 1, "my closing note", 0, closing=True)] if closing else []),
+              *[entry("U08", 1, f"secret {i}", i + 1) for i in range(unread)])
+  cursor_before = cursor.read_bytes()
+  result = cli("messages", "read", "--handoff", hid, "--unit", "U07", "--round", "1", "--hook", "stop",
+               stdin=json.dumps({"stop_hook_active": active}))
+  cursor_after = cursor.read_bytes()
+  out, code = result.out, result.code
+  assert code == 0 and cursor_after == cursor_before
+  if not due:
+    assert out == ""
+  else:
+    block = json.loads(out)
+    assert block["decision"] == "block" and "secret" not in block["reason"]
+    assert (f"{script} post --closing <file>" in block["reason"]) is ("closing" in due)
+    rest = block["reason"].replace(str(script), "")
+    assert (f"{script} read --new" in block["reason"] and re.search(rf"\b{unread}\b", rest) is not None) is ("unread" in due)
