@@ -38,8 +38,9 @@ def register(subparsers):
   rd = action.add_parser("read", help="print the other units' posts")
   rd.add_argument("--unit", required=True)
   rd.add_argument("--round", required=True, type=int)
-  rd.add_argument("--new", action="store_true", help="only the posts after the launch's read cursor, moving it")
-  rd.add_argument("--hook", choices=("post-tool", "stop"), help="Claude Code hook JSON; reads the hook's payload on stdin")
+  mode = rd.add_mutually_exclusive_group()
+  mode.add_argument("--new", action="store_true", help="only the posts after the launch's read cursor, moving it")
+  mode.add_argument("--hook", choices=("post-tool", "stop"), help="Claude Code hook JSON; reads the hook's payload on stdin")
   p.set_defaults(run=run, writes=WRITES)
 
 
