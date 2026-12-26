@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by the elephant-goldfish-model Astra fork (gsVAM), 2026.
-# Modified by SuperEGM (gsVAM), 2026: the section 9.1 unit schema and issue body; the handoff id comes from the approval record; the plan is copied into the store; the optional `Issue` field checked against the spec's `## Units` section (U13); every escalated pair needs a `## Units` row or a blocking decision (U16); `filed_elsewhere[]`, an older handoff frozen, one store of many handoffs (U20); the body's `· Tier:` (U33); the `width:` line (U29); `merge_after`, `merges after` and `merges before` for a handoff whose approval carries `rounds` (U61); `rendered_under` and the Design range carried through each later line map, the `Corrected:` row recorded as `corrected` by `graph` alone (U90).
+# Modified by SuperEGM (gsVAM), 2026: the section 9.1 unit schema and issue body; the handoff id comes from the approval record; the plan is copied into the store; the optional `Issue` field checked against the spec's `## Units` section (U13); every escalated pair needs a `## Units` row or a blocking decision (U16); `filed_elsewhere[]`, an older handoff frozen, one store of many handoffs (U20); the body's `· Tier:` (U33); the `width:` line (U29); `merge_after`, `merges after` and `merges before` for a handoff whose approval carries `rounds` (U61); `rendered_under` and the Design range carried through each later line map, the `Corrected:` row recorded as `corrected` by `graph` alone (U90); U121's 1.3.1 unit form, a `Behaviours` section and `BODY_TEMPLATE_BEHAVIOURS` (1.3.1 design sections 3.1 and 3.2).
 
 """superegm graph: parse the plan under its approval; write the store's plan copy,
 units, unit files and bodies."""
@@ -55,6 +55,15 @@ Scope: {{scope}} · Blocked by: {{blocked_by}} · Shared files: {{shared}} · Ri
 Branch: `{{branch}}` · Part of #{{tracking}}
 """
 PLACEHOLDERS = sorted(set(re.findall(r"\{\{\w+\}\}", BODY_TEMPLATE)))
+FIXED_DOD_1_BEHAVIOURS = "Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)"
+BODY_TEMPLATE_BEHAVIOURS = BODY_TEMPLATE.replace("""## Review focus (this unit)
+{{review_focus}}
+
+## Steps
+{{steps}}
+""", """## Behaviours
+{{behaviours}}
+""")
 
 
 def register(subparsers):
@@ -78,6 +87,8 @@ class Unit(core.Unit):
     self.interfaces = []     # the raw `- Consumes: …` / `- Produces: …` lines
     self.review_focus = []   # the raw `- U<nn>: …` lines
     self.steps = ""          # the Steps text, verbatim
+    self.behaviours = ""     # the Behaviours text, verbatim (a 1.3.1 unit's)
+    self.form = "1.3.0"      # "1.3.1" for a unit with a `Behaviours` section, else "1.3.0"
     self.decide = []         # the raw `Decide before build` lines
     self.corrected = []      # the `Corrected:` row's respec ids (U90)
 
@@ -139,30 +150,47 @@ class Plan(core.Plan):
       unit.interfaces.append(lines[i].rstrip())
       i += 1
     i = self._heading(lines, i, uid, "Definition of done")
+    ahead = i  # the form is the first section heading after the Definition of done: `Behaviours`, else the 1.3.0 ones
+    while ahead < len(lines) and core.DOD_RE.match(lines[ahead]):
+      ahead += 1
+    while ahead < len(lines) and not lines[ahead].strip():
+      ahead += 1
+    unit.form = "1.3.1" if ahead < len(lines) and lines[ahead].strip() == "Behaviours" else "1.3.0"
+    fixed = FIXED_DOD_1_BEHAVIOURS if unit.form == "1.3.1" else FIXED_DOD_1
     while i < len(lines) and core.DOD_RE.match(lines[i]):
       number, item = int(core.DOD_RE.match(lines[i]).group(1)), core.DOD_RE.match(lines[i]).group(2).strip()
       if number != len(unit.dod) + 1:
         self._fail(i, f"{uid}: definition-of-done items must be numbered 1, 2, …")
-      if number == 1 and item != FIXED_DOD_1:
-        self._fail(i, f"{uid}: definition-of-done item 1 must read `{FIXED_DOD_1}`")
+      if number == 1 and item != fixed:
+        self._fail(i, f"{uid}: definition-of-done item 1 must read `{fixed}`")
       if number > 1 and not DOD_ITEM_RE.match(item):
         self._fail(i, f"{uid}: definition-of-done item {number} is not `Run `, `Exists ` or `CI green on the head`")
       unit.dod.append(item)
       i += 1
     if len(unit.dod) < 2:
       self._fail(i, f"{uid}: definition of done needs item 1 and a `Run`, `Exists` or CI item")
-    i = self._heading(lines, i, uid, "Review focus (this unit)")
-    while i < len(lines) and lines[i].startswith("- "):
-      unit.review_focus.append(lines[i].rstrip())
-      i += 1
-    i = self._heading(lines, i, uid, "Steps")
-    start = i
-    while i < len(lines) and lines[i] != "Decide before build" and not core.UNIT_RE.match(lines[i]) \
-        and not lines[i].startswith("## "):
-      i += 1
-    unit.steps = "\n".join(lines[start:i]).strip("\n")
-    if not unit.steps:
-      self._fail(start, f"{uid}: empty Steps")
+    if unit.form == "1.3.1":
+      i = self._heading(lines, i, uid, "Behaviours")
+      start = i
+      while i < len(lines) and lines[i] != "Decide before build" and not core.UNIT_RE.match(lines[i]) \
+          and not lines[i].startswith("## "):
+        i += 1
+      unit.behaviours = "\n".join(lines[start:i]).strip("\n")
+      if not unit.behaviours:
+        self._fail(start, f"{uid}: empty Behaviours")
+    else:
+      i = self._heading(lines, i, uid, "Review focus (this unit)")
+      while i < len(lines) and lines[i].startswith("- "):
+        unit.review_focus.append(lines[i].rstrip())
+        i += 1
+      i = self._heading(lines, i, uid, "Steps")
+      start = i
+      while i < len(lines) and lines[i] != "Decide before build" and not core.UNIT_RE.match(lines[i]) \
+          and not lines[i].startswith("## "):
+        i += 1
+      unit.steps = "\n".join(lines[start:i]).strip("\n")
+      if not unit.steps:
+        self._fail(start, f"{uid}: empty Steps")
     i = self._heading(lines, i, uid, "Decide before build")
     while i < len(lines) and lines[i].startswith("- "):
       unit.decide.append(lines[i].rstrip())
@@ -281,8 +309,8 @@ class Handoff(core.Handoff):
                                 "with the finding's claim verbatim")
     self.design_title = next((l[2:].strip() for l in spec_text.splitlines() if l.startswith("# ")), self.design_path.stem)
     self.config = core.load_config(self.repo_root)
-    self.template = self.config["_template"] if self.config["issue_template"] else BODY_TEMPLATE
-    check_template(self.template)
+    self.template = self.config["_template"] if self.config["issue_template"] else None  # None: the built-in template of each unit's form
+    check_template(self.template or BODY_TEMPLATE)
     self.graph = core.Graph(self.plan, approval)
     self.state = state
     store.handoff_id = self.handoff_id
@@ -341,12 +369,14 @@ class Handoff(core.Handoff):
         "objective": unit.objective, "interfaces": "\n".join(unit.interfaces) or "- none",
         "dod": "\n".join(f"{n}. {item}" for n, item in enumerate(unit.dod, 1)),
         "global_constraints": "\n".join(self.plan.global_constraints),
-        "review_focus": "\n".join(unit.review_focus), "steps": unit.steps, "decisions": "\n".join(unit.decide),
+        "review_focus": "\n".join(unit.review_focus), "steps": unit.steps, "behaviours": unit.behaviours,
+        "decisions": "\n".join(unit.decide),
         "scope": ", ".join(f"`{p}` ({a})" for p, a in unit.scope),
         "blocked_by": ", ".join(self.ref(b) for b in unit.blockers) or "none", "shared": shared or "none",
         "risk": f"{unit.risk[0]}: {unit.risk[1]}", "size": unit.size, "tier": unit.tier, "branch": self.branch(uid), "tracking": "<tracking>",
     }
-    return core.substitute(self.template, values)
+    template = self.template or (BODY_TEMPLATE_BEHAVIOURS if unit.form == "1.3.1" else BODY_TEMPLATE)
+    return core.substitute(template, values)
 
   def bodies_text(self):
     parts = [f"## {item[1]}\n\nTitle: {item[2]}\nLabels: {', '.join(item[3])}\n\n````markdown\n{item[4]}````\n"
