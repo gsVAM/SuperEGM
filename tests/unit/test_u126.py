@@ -88,3 +88,14 @@ def test_messages_script_accepts_exactly_four_forms(world, monkeypatch, spawn_fa
         "unit": "U07", "round": 1, "closing": "--closing" in argv, "text": "from the script"}, result.out
   else:
     assert result.code == 0, result.out
+
+
+def test_allow_list_admits_the_messages_script():
+  # configured: the default builder.allowed_tools; body_text: a body whose DoD runs `pytest tests/unit/test_u07.py -q`
+  from superegm import DEFAULT_CONFIG
+  configured = DEFAULT_CONFIG["builder"]["allowed_tools"]
+  body_text = "## Definition of done\n2. Run `pytest tests/unit/test_u07.py -q` — passes\n"
+  tools = launch_builder.allowed_tools(configured, "superegm/h/U07", body_text, "/usr/local/bin/gh", bin=Path("/bin/U07_r1_bin"))
+  assert tools.count("Bash(/bin/U07_r1_bin/superegm-messages:*)") == 1
+  assert {"Bash(/bin/U07_r1_bin/superegm-push:*)", "Bash(/bin/U07_r1_bin/superegm-precheck:*)", "Bash(git reset --hard:*)"} <= set(tools)
+  assert not any("superegm-messages" in t for t in launch_builder.allowed_tools(configured, "superegm/h/U07", body_text, "/usr/local/bin/gh"))
