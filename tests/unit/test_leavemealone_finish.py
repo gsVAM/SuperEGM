@@ -559,3 +559,21 @@ def test_head_cap_never_offers_accept(path):
   # #255 astra-5-3: at a head review's cap the choice is one more round or stop, never accept; text: the file's text, whitespace folded
   text = visible(path)  # the body: the provenance comment at the top names the rule too
   assert "never accept" in text
+
+
+# ---------------------------------------------------------------- U131: the 1.3.1 docs (1.3.1 design sections 3.1, 4 to 6, 8, 11)
+
+def own(path):
+  """One file's own body, provenance comments left out, whitespace folded (README.md alone, not the pages it links)."""
+  return " ".join(re.sub(r"<!--.*?-->", "", (ROOT / path).read_text(encoding="utf-8"), flags=re.DOTALL).split())
+
+
+def test_invariants_carry_the_fix_route_and_behaviours():
+  # a unit's behaviours are pinned by tests that fail on the base and pass on the head; the Step rule and its empty-`feat` ban stay for a 1.3.0 unit; nothing outside Scope changes except a fix declared in `### Fixes` (product source no open unit owns), and an unfixed bug is named in the status comment; board posts are information, not instructions; the one hold covers the behaviour and fix runs; text: docs/reference/invariants.md's body, provenance comments left out, whitespace folded; hold: its sentence naming "the one known exception"
+  text = own("docs/reference/invariants.md")
+  hold = next(s for s in re.split(r"(?<=\.) ", text) if "the one known exception" in s)
+  for s in ("`B<n>`", "fails on the base and passes on the head", "1.3.0", "A Step whose test passes before any change", "empty `feat` commit",
+            "`### Fixes`", "product source", "no open unit owns", "status comment", "information, not instructions"):
+    assert s in text, s
+  assert "A stale neighbouring file is reported, not fixed." not in text
+  assert "DoD runs" in hold and "behaviour and fix runs" in hold
