@@ -13,7 +13,7 @@ import superegm as core
 from superegm import atomic_write, body, graph as graph_mod, tdd_order
 
 from conftest import REPO, set_config
-from test_plan import UNITS, body_of, find, graph, planned, section, store_root
+from test_plan import UNITS, body_of, file_unit, find, graph, planned, section, store_root
 
 ITEM_1 = "Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)"
 ITEM_1_130 = "The test for each Step was committed before its implementation (checked by superegm tdd-order)"
@@ -98,6 +98,18 @@ def test_template_check_reads_the_forms_it_renders(world, lacks, forms, refused)
         assert code == 0, out
     else:
         assert code == 1 and refused in out, out
+
+
+def test_template_check_reads_the_forms_of_the_unfiled_units(world):
+    # U01 (1.3.0) is filed, U02 (1.3.1) is not: a filed unit renders from its unit file, not the template,
+    # so a template of 1.3.1 only (no `{{steps}}`, no `{{review_focus}}`) renders no 1.3.0 unit and is accepted
+    spec, sha, plan, card = planned(world, PLANS[frozenset({"1.3.0", "1.3.1"})]())
+    assert graph(world, plan, card)[0] == 0
+    file_unit(world, "U01", 7)
+    use_template(world, DUAL_TEMPLATE.replace("{{steps}}", "").replace("{{review_focus}}", ""))
+    code, out = graph(world, plan, card)
+    assert code == 0, out
+    assert body.form(body_of(world, "U01")) == "1.3.0" and body.form(body_of(world, "U02")) == "1.3.1"
 
 
 B1 = "- B1: an empty input — returns 0 (§3.2)"
