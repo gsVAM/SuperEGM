@@ -8,6 +8,7 @@ launch's own script runs them from a builder's worktree, which holds no `.supere
 from `SUPEREGM_REPO`, as `precheck` finds it."""
 
 import contextlib
+import datetime
 import fcntl
 import json
 import os
@@ -313,7 +314,8 @@ def valid_post(raw: bytes, units: set, config: dict) -> dict | None:
           and type(rnd) is int and rnd >= 1 and type(closing) is bool and isinstance(text, str)):
     return None
   try:
+    datetime.datetime.fromisoformat(at)  # a shape of digits is not a date
     text.encode("utf-8")  # a lone surrogate, which JSON can carry, is not text
-  except UnicodeEncodeError:
+  except (ValueError, UnicodeEncodeError):
     return None
   return None if text_problems(text, config) else {"at": at, "unit": unit, "round": rnd, "closing": closing, "text": text}
