@@ -152,3 +152,32 @@ def test_close_rerun_posts_only_the_missing_parts(world, tmp_path):
   assert sorted(b.splitlines()[0] for b in own) == sorted(f"<!-- superegm:messages-archive {k}/{m} -->" for k in range(1, m + 1))
   assert len(own) == m and "zz-direct" not in "".join(own) and rerun.code == 0 and state_after_rerun["closed_at"]
   assert len(attempts) == m + 1  # part 1, the refused part 2, then parts 2 to m once each
+
+
+def test_close_refuses_a_board_with_no_tracking_issue_to_post_it_on(world):
+  arrange(world, THREE)
+  path = store(world.repo).path("state")
+  state = json.loads(path.read_text(encoding="utf-8"))
+  tracking = state.pop("tracking")  # the plan is graphed and `messages post` runs before `apply` files the tracking issue
+  atomic_write(path, state)
+  card = world.card("integrate")
+  refused = Run(*world.run("close", "--runcard", card))
+  assert refused.code == 1 and "tracking issue" in refused.out and bodies(world) == []
+  assert "closed_at" not in json.loads(path.read_text(encoding="utf-8"))
+  atomic_write(path, state | {"tracking": tracking})  # the tracking issue exists now
+  rerun = Run(*world.run("close", "--runcard", card))
+  assert rerun.code == 0 and len(bodies(world)) == 1 and json.loads(path.read_text(encoding="utf-8"))["closed_at"]
+
+
+def test_a_post_with_an_oversized_timestamp_keeps_every_part_under_the_comment_limit(world):
+  arrange(world, [("U08", 1, False, "first")])
+  with store(world.repo).path("messages").open("a", encoding="utf-8") as board:  # valid to `valid_post`: a fraction of any length
+    board.write(json.dumps({"at": "2026-12-26T10:00:00." + "0" * 70_000 + "Z", "unit": "U09", "round": 1, "closing": False,
+                            "text": "one"}) + "\n")
+    board.write(board_line("U09", 2, False, "last"))
+  code, out = world.run("close", "--runcard", world.card("integrate"))
+  assert code == 0, out
+  posted = bodies(world)
+  assert all(len(b.encode("utf-8")) <= review.COMMENT_LIMIT for b in posted)
+  joined = "".join(posted)
+  assert all(t in joined for t in ("first", "one", "last")) and "(3 posts," in posted[0]
