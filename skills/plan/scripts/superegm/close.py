@@ -17,7 +17,7 @@ import os
 from pathlib import Path
 
 import superegm as core
-from superegm import messages
+from superegm import messages, review
 
 WRITES = frozenset({"state", "handoffs", "messages_archive"})  # the store kinds this subcommand writes
 CONFIG_DEFAULTS, INIT_STEP, DOCTOR_CHECKS = {}, "", None  # no config key, init line or doctor line of its own (U32)
@@ -120,18 +120,28 @@ def archive(store: core.Store, state: dict, repo: str, tracking) -> None:
 
 
 def split(posts: list) -> list:
-  """`posts` as the comments of the archive: `<!-- superegm:messages-archive <k>/<m> -->`, `**Message board** (<n> posts,
-  part <k> of <m>)` and the posts in one fence (no post holds three backticks), a post as `[<at> <unit> r<round>[
-  closing]] <first line>` with its later lines indented four spaces; `[]` for no post."""
-  if not posts:
-    return []
-  rows = []
+  """`posts` as the comments of the archive, oldest first, each post whole and none over `review.COMMENT_LIMIT` bytes: each
+  holds `<!-- superegm:messages-archive <k>/<m> -->`, `**Message board** (<n> posts, part <k> of <m>)` (<n> the whole
+  board's, the same in every part) and its posts in one fence (no post holds three backticks), a post as
+  `[<at> <unit> r<round>[ closing]] <first line>` with its later lines indented four spaces; `[]` for no post."""
+  def head(k, m):
+    return [f"<!-- superegm:messages-archive {k}/{m} -->", f"**Message board** ({len(posts)} posts, part {k} of {m})", "```"]
+
+  def size(rows):
+    return len("\n".join(rows).encode("utf-8")) + 1  # a row's own newline
+
+  budget = review.COMMENT_LIMIT - size(head(9999, 9999) + ["```"])  # a part's header and fence, its numbers at their widest
+  groups, used = [], 0
   for post in posts:
     first, *rest = post["text"].split("\n")
     tag = " closing" if post["closing"] else ""
-    rows += [f"[{post['at']} {post['unit']} r{post['round']}{tag}] {first}"] + [f"    {line}" for line in rest]
-  head = ["<!-- superegm:messages-archive 1/1 -->", f"**Message board** ({len(posts)} posts, part 1 of 1)", "```"]
-  return ["\n".join(head + rows + ["```"])]
+    rows = [f"[{post['at']} {post['unit']} r{post['round']}{tag}] {first}"] + [f"    {line}" for line in rest]
+    if not groups or used + size(rows) > budget:
+      groups.append([])
+      used = 0
+    groups[-1] += rows
+    used += size(rows)
+  return ["\n".join(head(k, len(groups)) + rows + ["```"]) for k, rows in enumerate(groups, 1)]
 
 
 def save_merge(store: core.Store, uid: str, number: int, merged_at: str) -> None:
