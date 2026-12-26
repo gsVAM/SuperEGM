@@ -1,6 +1,6 @@
 # SuperEGM
 
-<!-- Modified by SuperEGM (gsVAM), 2026: U01's skeleton filled in by U11; U11's README restructured for the public with diagrams; the 1.2 docs sweep (U29); the 1.2.0 release README: what's new, install from GitHub and why, the setup map, the documentation table.; the inaugural public README (1.2): the pitch, the story, the feature tour, the compact review figure; the Licence paragraph names the restored brainstorming files (U83); the 1.2.1 workflow order, key tables and subsections (U50); the 1.3 release README: the owner's release/1.3 draft rebased onto 1.2.1's sections, tracks and lineage, the sweep, memory and context, the engineering practices, human and agent work kept apart, the view for engineering leaders, what it is not, "Fixed in 1.3" (U118, 1.3 design section 7); the first public README: a description of what it is and how to set it up, the release history, what's-new and fixed-in sections and every version note removed; a quick start; configuration; the workflow end to end, with its terms; a landing page: every section moved word for word into the reference pages under docs/, and the landing page links to them. -->
+<!-- Modified by SuperEGM (gsVAM), 2026: U01's skeleton filled in by U11; U11's README restructured for the public with diagrams; the 1.2 docs sweep (U29); the 1.2.0 release README: what's new, install from GitHub and why, the setup map, the documentation table.; the inaugural public README (1.2): the pitch, the story, the feature tour, the compact review figure; the Licence paragraph names the restored brainstorming files (U83); the 1.2.1 workflow order, key tables and subsections (U50); the 1.3 release README: the owner's release/1.3 draft rebased onto 1.2.1's sections, tracks and lineage, the sweep, memory and context, the engineering practices, human and agent work kept apart, the view for engineering leaders, what it is not, "Fixed in 1.3" (U118, 1.3 design section 7); the first public README: a description of what it is and how to set it up, the release history, what's-new and fixed-in sections and every version note removed; a quick start; configuration; the workflow end to end, with its terms; a landing page: every section moved word for word into the reference pages under docs/, and the landing page links to them.; U131's builder contract: the public description names behaviours, the builder's own tests, the base and head runs, the fix route, the message board and The Algorithm (1.3.1 design sections 3.1, 4 to 6, 8). -->
 
 <p align="center"><img src="docs/assets/logo.png" width="420" alt="SuperEGM: a caped elephant and a masked goldfish"></p>
 
@@ -17,7 +17,7 @@
 
 <p align="center"><a href="#quick-start">Quick start</a> · <a href="docs/setup.md">Setup</a> · <a href="docs/why.md">Why</a> · <a href="docs/tour.md">Tour</a> · <a href="docs/workflow.md">Workflow</a> · <a href="docs/configuration.md">Config</a> · <a href="docs/leaders.md">For leaders</a> · <a href="#documentation">All docs</a></p>
 
-SuperEGM turns Claude Code into a small, disciplined software team that works in your GitHub repository. You describe an idea. A team of agents brainstorms it with you. Reviewers who have never seen your conversation pick the design apart until it holds. The approved design becomes one GitHub issue per unit of work, and fresh builders work those issues in parallel: test first, each on its own branch, each opening its own pull request under the team's own GitHub identity, never yours. Every pull request is reviewed again, against the design and against CI, before it reaches you.
+SuperEGM turns Claude Code into a small, disciplined software team that works in your GitHub repository. You describe an idea. A team of agents brainstorms it with you. Reviewers who have never seen your conversation pick the design apart until it holds. The approved design becomes one GitHub issue per unit of work, and fresh builders work those issues in parallel, each on its own branch, each writing its own tests for the behaviours its plan names, each opening its own pull request under the team's own GitHub identity, never yours. Every pull request is reviewed again, against the design and against CI, before it reaches you.
 
 Then you merge. Only you can.
 
@@ -37,7 +37,7 @@ SuperEGM splits the work in two. The **elephant** is your own long-memory sessio
 | | One long AI session | SuperEGM |
 | --- | --- | --- |
 | **Design** | Lives in the chat, changes as it goes | A written spec, reviewed by agents who never saw the chat, frozen at a sha256 on approval |
-| **Plan** | Implicit | One test-first plan per unit, reviewed against the spec, filed as a GitHub issue |
+| **Plan** | Implicit | One plan per unit that names its behaviours, reviewed against the spec and filed as a GitHub issue; the builder writes the tests |
 | **Who checks the code** | The session that wrote it | A fresh foreman per pull request head, which re-runs the checks itself, plus CI |
 | **Who merges** | Whoever holds the credential | Only you: a repository ruleset keeps every agent identity off the base branch |
 | **Git history** | Your name on everything | Agent commits under the SuperEGM GitHub App, your commits and merges under yours |
@@ -49,7 +49,7 @@ SuperEGM splits the work in two. The **elephant** is your own long-memory sessio
 
 - **Monday, 9:00.** Describe a feature in a paragraph. Four agents brainstorm it with you and write the design.
 - **9:40.** Reviewers who never saw your chat find the gaps. The spec is fixed until it holds, and you approve it.
-- **10:15.** The plan files itself: one GitHub issue per unit, each a test-first plan a stranger could follow.
+- **10:15.** The plan files itself: one GitHub issue per unit, each naming the behaviours its builder must pin with tests.
 - **10:30.** Builders start in parallel, each on its own branch. A foreman reviews every pull request and sends back what is not right.
 - **Overnight.** Judges rule on disputes. One question splits them, so your phone asks: *"I'd rule (b): the builder's test covers it. Rule (b)?"* You say yes.
 - **Tuesday, 8:00.** Six pull requests are clean and waiting. You read them and merge. Nothing merged itself.
@@ -79,14 +79,16 @@ The yellow steps are yours. Everything else is done by agents, and each one is c
 ## What you get
 
 - **Specs reviewed by strangers.** A panel of isolated reviewers, each with its own lens, goes round after round until nothing serious is left. The approved spec is frozen by its hash, and no builder starts until the base branch has exactly those bytes. [→](docs/tour.md#think-it-through-before-anything-is-built)
-- **A plan you can read on GitHub.** Each unit of work becomes an issue with its test-first plan, the files it owns and its definition of done. Blocked-by links mean independent units build in parallel. [→](docs/tour.md#a-plan-you-can-read-on-github)
-- **Builders you don't have to trust.** Each builder is a fresh session with an empty profile, writing the failing test first, under its own GitHub identity with one-hour tokens. A foreman re-runs every check itself, and a deleted or weakened test is a high finding. [→](docs/tour.md#builders-you-do-not-have-to-trust)
+- **A plan you can read on GitHub.** Each unit of work becomes an issue with the behaviours it must add or change, the files it owns and its definition of done. Blocked-by links mean independent units build in parallel. [→](docs/tour.md#a-plan-you-can-read-on-github)
+- **Builders you don't have to trust.** Each builder is a fresh session with an empty profile, writing the tests for its unit's behaviours itself, under its own GitHub identity with one-hour tokens. A foreman re-runs every check itself and runs each behaviour's test, which fails on the base and passes on the head; a deleted or weakened test is a high finding. A builder that finds a bug outside its Scope may fix it only through a declared, tested fix in ordinary product source no other unit owns, and says so on the message board either way. [→](docs/tour.md#builders-you-do-not-have-to-trust)
+- **A message board for the builders.** Builders of one handoff post what the others will hit, as information and never as instructions, and the board is archived on the tracking issue when the handoff closes.
+- **Design review that deletes before it polishes.** The design reviewer works through The Algorithm: question every requirement, delete, simplify, accelerate, automate last.
 - **Steer from your phone.** A live board on the tracking issue, and one inbox that lists only what needs you. Each question is in plain words with a recommended answer, so "yes" is enough. [→](docs/tour.md#see-everything-steer-from-anywhere)
 - **Leave it running.** In leave-me-alone mode the judges rule for you, and the driver keeps waves moving overnight. You wake up to merge-ready pull requests. [→](docs/tour.md#leave-it-running)
 - **A second model vendor, if you want one.** An optional GPT reviewer and judge sit beside the Claude ones, so a verdict is not one vendor agreeing with itself. [→](docs/setup.md#install)
 - **Every piece of work tracked, with evidence.** Releases, units, fixes and redesigns form a tree. Each one is done only with the evidence the store records, so an agent can check before it starts. [→](docs/tracks-and-sweep.md)
 - **Stale instructions caught first.** The sweep finds TODOs about fixed bugs, abandoned specs and rules-file lines about deleted code. A fresh agent checks each one against the code before it is called stale. [→](docs/tracks-and-sweep.md#staleness-the-sweep)
-- **Practices enforced, not suggested.** Spec-driven design, TDD, evidence over claims, CI gates, small units and a human merge each sit behind a gate that a script, GitHub or a fresh agent checks. [→](docs/practices.md)
+- **Practices enforced, not suggested.** Spec-driven design, behaviours pinned by tests, evidence over claims, CI gates, small units and a human merge each sit behind a gate that a script, GitHub or a fresh agent checks. [→](docs/practices.md)
 - **Agent work and human work, kept apart.** Builders commit as the SuperEGM GitHub App, never as you, so `git log` shows which lines an agent wrote. [→](docs/identity.md)
 
 ## Built by SuperEGM

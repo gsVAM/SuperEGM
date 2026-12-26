@@ -1,6 +1,6 @@
 # Getting started
 
-<!-- Modified by SuperEGM (gsVAM), 2026: EGM's and the Astra fork's workflow guide replaced by SuperEGM's install, by-hand setup and eight phases (design section 5); the profile step points to `superegm builder-setup` and `doctor --probe` (U59). -->
+<!-- Modified by SuperEGM (gsVAM), 2026: EGM's and the Astra fork's workflow guide replaced by SuperEGM's install, by-hand setup and eight phases (design section 5); the profile step points to `superegm builder-setup` and `doctor --probe` (U59); U131's behaviours in the plan phase and doctor's `board hooks:` line (1.3.1 design sections 3.1, 6.3). -->
 
 ## Install
 
@@ -43,6 +43,9 @@ the first typed skill runs it when the file is missing. The steps:
    which runs one headless session as a builder and shows each MCP server's status, tool call and
    permission denial.
 
+   The same probe prints one informational line, `board hooks:` (`ran` or `did not run`), for the two
+   hooks that bring the message board's new posts to a builder; it never changes the exit. A builder
+   reads the board in its launch prompt either way, so a `did not run` costs only the mid-session reads.
    The plugins and MCP servers a builder gets are named in the config, never installed in its
    profile. `builder.plugins` lists `<name>@<marketplace>` ids, each installed once into your own
    session's profile (`user` scope) and disabled there; each launch passes its directory by
@@ -100,7 +103,7 @@ hashes to the approval).
 | --- | --- | --- | --- | --- |
 | 0 | Brainstorm | `/superegm:brainstorming` (auto-invoked; reads and drafts only) | the owner's opt-in | a spec under `docs/specs/` ending in `## Units` |
 | 1 | Spec review | `/superegm:review-spec <spec>` | converged or ruled | the review record; the approval freezing the spec at a sha256 |
-| 2 | Plan | `/superegm:plan <spec>` | `graph` and `scan` pass | the plan file, one TDD plan per unit; the rendered bodies and their hashes |
+| 2 | Plan | `/superegm:plan <spec>` | `graph` and `scan` pass | the plan file, one plan per unit naming its behaviours (the builder writes the tests); the rendered bodies and their hashes |
 | 3 | Plan review | `/superegm:review-plan <spec>` | converged or ruled, per unit | a review record per unit over the exact bytes |
 | 4 | File | `/superegm:file <spec>` | a dry run the owner confirms; `verify` reads back | the tracking issue, one issue per unit, blocked-by links, the filing receipt |
 | 5 | Wave | `/superegm:wave <spec>` | per unit: a clean head with its contested findings ruled, no regressions | launches, foreman rounds, review comments on the PR, the wave report |
