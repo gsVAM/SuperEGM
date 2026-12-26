@@ -184,3 +184,34 @@ def test_launch_passes_a_settings_file_with_two_hooks(world, monkeypatch, spawn_
   assert all(h["hooks"][0]["type"] == "command" for h in (hooks["PostToolUse"][0], hooks["Stop"][0]))
   assert settings_path.parent == script.parent and f"--settings '{settings_path}'" in line
   assert refused.code == 1 and not any(e["round"] == 2 and e["status"] == "running" for e in launches_after), refused.out
+
+
+CLEAN_SESSION = [{"type": "system", "subtype": "init", "mcp_servers": []},
+                 {"type": "result", "subtype": "success", "is_error": False, "permission_denials": []}]
+
+
+@pytest.mark.parametrize("hook_runs, line", [(True, "board hooks: ran"), (False, "board hooks: did not run")])
+def test_probe_reports_whether_the_board_hooks_ran(world, monkeypatch, tmp_path, hook_runs, line):
+  # `superegm doctor --probe` with a fake `claude` on PATH that, when `hook_runs`, runs the Stop hook command of the file its `--settings` names, then prints a clean session's events; code, out; argv: the fake's argv; store_before, store_after: the store's files
+  import sys
+  from test_u60 import calls, probe_world, store_files
+  profile, record, spawned = probe_world(world, monkeypatch, tmp_path, events=CLEAN_SESSION)
+  (tmp_path / "fakebin" / "claude").write_text(
+      f"#!{sys.executable}\n"
+      "import json, subprocess, sys\n"
+      "argv = sys.argv[1:]\n"
+      f"with open({str(record)!r}, 'a') as f:\n"
+      "  f.write(json.dumps({'argv': argv}) + '\\n')\n"
+      f"if {hook_runs!r} and '--settings' in argv:\n"
+      "  settings = json.load(open(argv[argv.index('--settings') + 1]))\n"
+      "  for entry in settings['hooks']['Stop']:\n"
+      "    for hook in entry['hooks']:\n"
+      "      subprocess.run(hook['command'], shell=True, input='{\"stop_hook_active\": false}', text=True)\n"
+      f"for event in {CLEAN_SESSION!r}:\n"
+      "  print(json.dumps(event))\n", encoding="utf-8")
+  store_before = store_files(world)
+  code, out = world.run("doctor", "--probe")
+  store_after = store_files(world)
+  argv = calls(record)[-1]["argv"]
+  assert line in out.splitlines() and "--settings" in argv, out
+  assert code == 0 and "probe: session ok" in out and out.index(line) < out.index("probe: session") and store_after == store_before
