@@ -236,3 +236,28 @@ def test_read_new_prints_twenty_after_the_cursor(board, cli):
   assert other == [f"p{i}" for i in range(1, 11)] + ["mine"] + [f"p{i}" for i in range(11, 20)]
   assert launched.splitlines()[0] == PREAMBLE and "p45" in launched and after_launch == "" and own == ""
   assert store.path("launches", "U09_r1_messages.json").is_file()
+
+
+@pytest.mark.parametrize("command, fires", [
+    ('git commit -m "S1"', True), ("git commit --amend --no-edit", True), ("<push>", True),
+    ("git status", False), ("pytest tests/unit/test_u07.py -q", False), ("<push of U08 r1>", False),
+])
+def test_post_tool_hook_fires_on_commit_and_push(board, cli, command, fires):
+  store, hid, _ = board
+  command = command.replace("<push>", str(store.path("launches", "U07_r1_bin", "superegm-push"))) \
+                   .replace("<push of U08 r1>", str(store.path("launches", "U08_r1_bin", "superegm-push")))
+  write_board(store, *[entry("U08", 1, f"q{i}", i) for i in range(1, 4)])
+  payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
+  hook = lambda: cli("messages", "read", "--handoff", hid, "--unit", "U07", "--round", "1", "--hook", "post-tool", stdin=payload)
+  result = hook()
+  again = hook().out
+  after = texts(cli("messages", "read", "--handoff", hid, "--unit", "U07", "--round", "1", "--new").out)
+  assert result.code == 0
+  if fires:
+    shown = json.loads(result.out)["hookSpecificOutput"]
+    context = shown["additionalContext"]
+    assert shown["hookEventName"] == "PostToolUse" and set(json.loads(result.out)) == {"hookSpecificOutput"}
+    assert context.splitlines()[0] == PREAMBLE and all(q in context for q in ("q1", "q2", "q3"))
+    assert again == "" and after == []
+  else:
+    assert result.out == "" and again == "" and after == ["q1", "q2", "q3"]
