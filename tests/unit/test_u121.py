@@ -10,10 +10,10 @@ import json
 
 import pytest
 import superegm as core
-from superegm import body, graph as graph_mod
+from superegm import atomic_write, body, graph as graph_mod
 
 from conftest import REPO, set_config
-from test_plan import UNITS, body_of, find, graph, planned, section
+from test_plan import UNITS, body_of, find, graph, planned, section, store_root
 
 ITEM_1 = "Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)"
 ITEM_1_130 = "The test for each Step was committed before its implementation (checked by superegm tdd-order)"
@@ -174,3 +174,20 @@ def test_scan_counts_behaviours_as_steps(world):
     assert numbers["U02"]["steps"] == 3 and numbers["U01"]["steps"] == 1
     assert any(l.startswith("units-limit: U02: units.max_steps 2 is exceeded") for l in out.splitlines())
     assert not any(l.startswith("units-limit: U01: ") for l in out.splitlines()) and code == 1
+
+
+def test_postmortem_plan_table_counts_behaviours(world):
+    # a graphed handoff of U01 (1.3.0, one Step) and U02 (1.3.1, B1 to B3); `superegm postmortem --handoff <id>`;
+    # planned: the "planned steps" cell per unit of postmortem.md's plan table
+    three = [B1, "- B2: a negative input — exits 1 (§3.2)", "- B3: a large input — exits 2 (§3.2)"]
+    spec, sha, plan, card = planned(world, (UNITS[0], u02_with(three)))
+    assert graph(world, plan, card)[0] == 0
+    hid = json.loads(find(world, "state.json").read_text(encoding="utf-8"))["handoff_id"]
+    atomic_write(store_root(world) / "handoffs" / f"{hid}.json", {"id": hid, "spec": str(spec), "opened_at": None, "closed_at": None})  # the opening `approve-spec` writes
+    code, out = world.run("postmortem", "--handoff", hid)
+    assert code == 0, out
+    report = find(world, "postmortem.md").read_text(encoding="utf-8")
+    rows = [[cell.strip() for cell in line.strip().strip("|").split("|")]
+            for line in report.split("## Plan against actual\n", 1)[1].split("\n## ", 1)[0].splitlines() if line.startswith("|")]
+    planned_steps = {row[0]: row[rows[0].index("planned steps")] for row in rows[2:]}
+    assert planned_steps == {"U01": "1", "U02": "3"}
