@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: `superegm postmortem`, the handoff's report of spec section 7.5 (U78); the Lessons table and `--retro <file>` (U87); a copy's settlement counted on the finding it copies, and a round of only copies quiet, a not-run round no head round, a `redesign` cap ruling and an unapproved respec cycle's findings kept, `**Reply <fid>:**` a comment label (U110, 1.3 design section 3.10).
+# Added by SuperEGM (gsVAM), 2026: `superegm postmortem`, the handoff's report of spec section 7.5 (U78); the Lessons table and `--retro <file>` (U87); a copy's settlement counted on the finding it copies, and a round of only copies quiet, a not-run round no head round, a `redesign` cap ruling and an unapproved respec cycle's findings kept, `**Reply <fid>:**` a comment label (U110, 1.3 design section 3.10); the plan table's planned steps count a 1.3.1 unit's behaviours (U121, 1.3.1 design section 3.2).
 
 """superegm postmortem: one report of a handoff from the store (spec section 7.5), and its retrospective's record (7.7).
 
@@ -400,7 +400,8 @@ def plan_table(hs: core.Store, uids: list, units: dict, state: dict) -> str:
   for uid in uids:
     text = core.unit_file_body(hs.path("unit", uid))
     rows.append([uid, ((units.get("units") or {}).get(uid) or {}).get("wave"), "yes" if uid in critical else "no",
-                 len(body.steps(text)), merged.index(uid) + 1 if uid in merged else None,
+                 len(body.behaviours(text)) if body.form(text) == "1.3.1" else len(body.steps(text)),
+                 merged.index(uid) + 1 if uid in merged else None,
                  len(unit_facts(hs, uid, state)["rounds"])])
   return render(["unit", "wave", "critical path", "planned steps", "merge order", "head rounds"], rows)
 
