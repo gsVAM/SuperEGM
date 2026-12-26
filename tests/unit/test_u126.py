@@ -163,6 +163,34 @@ def test_prompt_carries_the_message_board(world, monkeypatch, spawn_fake, tmp_pa
   assert new_out == "" and "after launch" in later_out and "hello from U08" not in later_out
 
 
+@pytest.mark.parametrize("refusal", ["worktree on its branch", "settings file unwritable"])
+def test_a_refused_launch_moves_no_cursor(world, monkeypatch, spawn_fake, tmp_path, refusal):
+  # review astra-1-1, codebase-details-1-1: U07 round 1 spawned but its `running` entry never written (the launcher
+  # ended between the two), then U08 posts "while running" and round 1 is run again: `add_worktree` refuses (the
+  # worktree is on its branch), or the settings file cannot be written; cursor_after: round 1's cursor file after it;
+  # new_out: the running builder's `read --new` after the refusal
+  s, card, hid = seeded(world, monkeypatch)
+  assert launch_u07(world, s, card).code == 0
+  s.path("launches", UNIT).unlink()  # no launch recorded: the re-run passes `refusal`
+  cursor = s.path("launches", f"{UNIT}_r1_messages.json")
+  cursor_before = cursor.read_text(encoding="utf-8") if cursor.is_file() else None
+  post_as(world, hid, tmp_path, "U08", 1, "while running")
+  settings = s.path("launches", f"{UNIT}_r1_bin", "settings.json")
+  if refusal == "settings file unwritable":
+    from test_builders import git
+    git(["switch", "--detach"], s.path("worktrees", UNIT, "r1"))  # the worktree no longer refuses the re-run
+    settings.unlink()
+    settings.mkdir()
+  refused = launch_u07(world, s, card)
+  cursor_after = cursor.read_text(encoding="utf-8") if cursor.is_file() else None
+  as_github(world)
+  elsewhere = tmp_path / "elsewhere"
+  elsewhere.mkdir()
+  new = run_script(s.path("launches", f"{UNIT}_r1_bin", "superegm-messages"), ["read", "--new"], elsewhere)
+  assert refused.code == 1, refused.out
+  assert cursor_after == cursor_before and new.code == 0 and "while running" in new.out, (refused.out, new.out)
+
+
 def test_launch_passes_a_settings_file_with_two_hooks(world, monkeypatch, spawn_fake):
   # after launch-builder for U07 round 1: settings_path, the settings file in <bin>, and settings, its JSON; script: <bin>/superegm-messages; line: the launch entry's `command`; refused: launch-builder for U07 round 2 where that round's settings file cannot be written; launches_after: U07's launch entries after it
   s, card, hid = seeded(world, monkeypatch)
