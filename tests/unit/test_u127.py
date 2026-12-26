@@ -5,12 +5,15 @@
 
 import json
 import re
+from collections import namedtuple
 from pathlib import Path
 
 import pytest
 
 from conftest import REPO
 from superegm import atomic_write, close, review, store
+
+Run = namedtuple("Run", "code out")  # a `world.run` answer
 
 HID = "sample-design-abc123"
 BOT = "close-bot"  # the account `close` posts as
@@ -124,3 +127,28 @@ def test_archive_parts_stay_under_the_comment_limit(world):
   assert [b.splitlines()[0] for b in bodies_] == [f"<!-- superegm:messages-archive {k}/{m} -->" for k in range(1, m + 1)]
   assert [b.splitlines()[1] for b in bodies_] == [f"**Message board** (300 posts, part {k} of {m})" for k in range(1, m + 1)]  # D2 (a)
   assert re.findall(r"\b(\d{4}) é", "".join(bodies_)) == [f"{n:04d}" for n in range(1, 301)]
+
+
+def test_close_rerun_posts_only_the_missing_parts(world, tmp_path):
+  attempts = arrange(world, long_board())
+  world.fail_comment = 2  # GitHub refuses the second comment `close` posts
+  card = world.card("integrate")
+  first = Run(*world.run("close", "--runcard", card))
+  state_after_first = json.loads(store(world.repo).path("state").read_text(encoding="utf-8"))
+  m = int(re.fullmatch(r"<!-- superegm:messages-archive 1/(\d+) -->", bodies(world)[0].splitlines()[0]).group(1))
+  # a stranger opens a comment with part 2's marker
+  world.gh.comments[400].append({"id": 1, "user": {"login": "stranger"},
+                                 "body": f"<!-- superegm:messages-archive 2/{m} -->\nnot the archive"})
+  text = tmp_path / "late.txt"
+  text.write_text("a late post", encoding="utf-8")
+  late = Run(*world.run("messages", "post", "--unit", "U08", "--round", "1", "--file", str(text)))
+  with store(world.repo).path("messages").open("a", encoding="utf-8") as board:  # a valid line, appended behind the lock
+    board.write(board_line("U09", 2, False, "zz-direct"))
+  rerun = Run(*world.run("close", "--runcard", card))
+  own = bodies(world)
+  state_after_rerun = json.loads(store(world.repo).path("state").read_text(encoding="utf-8"))
+  assert first.code != 0 and "closed_at" not in state_after_first and archive_of(world).is_file()
+  assert late.code == 1
+  assert sorted(b.splitlines()[0] for b in own) == sorted(f"<!-- superegm:messages-archive {k}/{m} -->" for k in range(1, m + 1))
+  assert len(own) == m and "zz-direct" not in "".join(own) and rerun.code == 0 and state_after_rerun["closed_at"]
+  assert len(attempts) == m + 1  # part 1, the refused part 2, then parts 2 to m once each
