@@ -192,6 +192,7 @@ def prepare(args, card):
     core.journal(st, line)
   write_precheck(st, unit, rnd, handoff.repo_root)  # every launch, the machine-account path included (U67)
   write_messages(st, unit, rnd, handoff.repo_root)  # every launch: the board's four forms, beside the precheck (U126)
+  settings = write_settings(st, unit, rnd, bin_dir / "superegm-messages")  # the board's two hooks; unwritable: refused (U126)
   write_push(st, unit, rnd, branch)  # every launch: the one push the allow-list admits (U108)
   # the issue comments this launch fetched, kept for its precheck: a ruling posted after the last round is posted
   # reaches no round's `comments.md` until the next prepare, yet the prompt carries it (U67)
@@ -218,7 +219,7 @@ def prepare(args, card):
   kick = "" if kick_root is None else driver.kick_line(kick_root)
   line = command_line(config, worktree, prompt, result, args.runcard, tools, launched_gh, identity["login"], identity["email"],
                       [d["dir"] for d in dirs], mcp_file, pair, session_id=session_id, resume_from=resume.get("resumed_from"),
-                      kick=kick)
+                      kick=kick, settings=settings)
   if kick:
     line += "\n" + kick  # after `.exit`; the trap runs the same line on TERM
   # the one behaviour (amendment 10): the wrapper started detached, then the launch recorded `running`
@@ -361,6 +362,20 @@ def write_messages(store, unit: str, rnd: int, repo_root: Path) -> Path:
                     'read --hook post-tool and read --hook stop" >&2\nexit 2\n')
   script.chmod(0o700)
   return script
+
+
+def write_settings(store, unit: str, rnd: int, script: Path) -> Path:
+  """`launches/<unit>_r<n>_bin/settings.json` (1.3.1 design section 6.3, U126), passed by `--settings`: the board's
+  two hooks, each `{"type": "command", "command": …}` running `script`'s `read --hook <event>` form, `PostToolUse`
+  with matcher `Bash` and `Stop`. A file that cannot be written refuses the launch."""
+  path = store.path("launches", f"{unit}_r{rnd}_bin", "settings.json")
+  hook = lambda event: [{"type": "command", "command": shlex.join([str(script), "read", "--hook", event])}]
+  settings = {"hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": hook("post-tool")}], "Stop": [{"hooks": hook("stop")}]}}
+  try:
+    core.atomic_write(path, json.dumps(settings, indent=2) + "\n")
+  except OSError as error:
+    raise core.HandoffError(f"settings file {path} cannot be written: {error.strerror or error}") from None
+  return path
 
 
 def write_push(store, unit: str, rnd: int, branch: str) -> Path:
@@ -1127,10 +1142,11 @@ def resume_or_fresh(launches: list, pair: tuple, profile_dir: str, manifest: lis
 
 
 def builder_flags(config, tools: list, plugin_dirs: list, mcp_file: Path, pair: tuple[str, str],
-                  resume_from: str | None = None) -> tuple[list[str], list[str]]:
+                  resume_from: str | None = None, settings: Path | None = None) -> tuple[list[str], list[str]]:
   """The builder session's own flags (spec 1.2.1 section 3.3), the one source `command_line` and `doctor --probe`
   build from: `(env words, claude arguments)`. The env words unset `UNSET` (`-u <name>` each) and set the builder
   profile and `ENABLE_CLAUDEAI_MCP_SERVERS=false`; the arguments run from `--model` through `--allowedTools`, then
+  `--settings <settings>` when given (the board's hooks, 1.3.1 design section 6.3, U126), then
   `--resume <resume_from> --fork-session` when given (U63). No token, role, card, git pairs, session id or output
   format: those are the launch's alone."""
   b, (model, effort) = config["builder"], pair
@@ -1140,17 +1156,20 @@ def builder_flags(config, tools: list, plugin_dirs: list, mcp_file: Path, pair: 
   for d in plugin_dirs:
     args += ["--plugin-dir", str(d)]
   args += ["--mcp-config", str(mcp_file), "--strict-mcp-config", "--allowedTools", ",".join(tools)]
+  if settings is not None:
+    args += ["--settings", str(settings)]
   if resume_from:  # spec 1.2.1 section 6.2: the previous launch's session, forked under the launch's own new id
     args += ["--resume", resume_from, "--fork-session"]
   return env, args
 
 
-QUOTED = {"--model", "--effort", "--permission-mode", "--plugin-dir", "--mcp-config", "--allowedTools", "--resume"}  # command_line quotes their values
+QUOTED = {"--model", "--effort", "--permission-mode", "--plugin-dir", "--mcp-config", "--allowedTools", "--settings",
+          "--resume"}  # command_line quotes their values
 
 
 def command_line(config, worktree, prompt, result, runcard, tools, gh, login, email, plugin_dirs: list, mcp_file: Path,
                  pair: tuple[str, str], session_id: str | None = None, resume_from: str | None = None,
-                 kick: str = "") -> str:
+                 kick: str = "", settings: Path | None = None) -> str:
   """The launched command (spec section 11): the owner's prompts and token and `CLAUDE_CODE_EFFORT_LEVEL`
   (which would beat `--effort`, U28) unset, the builder profile,
   `ENABLE_CLAUDEAI_MCP_SERVERS=false` (belt and braces over the profile's `disableClaudeAiConnectors`),
@@ -1162,15 +1181,16 @@ def command_line(config, worktree, prompt, result, runcard, tools, gh, login, em
   per listed plugin's directory, `--mcp-config <mcp_file> --strict-mcp-config` (no other MCP configuration loads),
   the result and exit files; prefixed by the watchdog's trap (U31): TERM writes `stalled` to the exit file and ends
   the wrapper, no code written after it; with `kick` (U71), the trap runs that kick line after it writes `stalled`,
-  so a stopped builder kicks as one that ends does."""
+  so a stopped builder kicks as one that ends does; with `settings`, `--settings <settings>` after `--allowedTools`
+  (the board's hooks, U126)."""
   b, (model, effort) = config["builder"], pair
   pairs = launched_pairs(gh, login, email)
   for value in (worktree, prompt, result, b["profile_dir"], model, effort, b["permission_mode"], runcard, *tools, *(v for _, v in pairs),
-                *plugin_dirs, mcp_file, session_id or "", resume_from or ""):
+                *plugin_dirs, mcp_file, session_id or "", resume_from or "", settings or ""):
     if "'" in str(value):
       raise core.HandoffError(f"{value} holds a quote and cannot go on the command line")
   token = f"GH_TOKEN={SENTINEL}" if b["app"] else f"GH_TOKEN=\"${b['gh_token_env']}\""
-  env_words, args = builder_flags(config, tools, plugin_dirs, mcp_file, pair, resume_from=resume_from)
+  env_words, args = builder_flags(config, tools, plugin_dirs, mcp_file, pair, resume_from=resume_from, settings=settings)
   flags = " ".join(f"'{word}'" if previous in QUOTED else word for previous, word in zip([None, *args], args))
   setting = " ".join(f"CLAUDE_CONFIG_DIR='{word.split('=', 1)[1]}'" if word.startswith("CLAUDE_CONFIG_DIR=") else word
                      for word in env_words)
