@@ -137,3 +137,37 @@ def test_post_refuses_a_bad_post(world, board, cli, tmp_path, text, case, ok):
   assert result.code == (0 if ok else 1), result.out
   assert ok or (result.out.strip() != "" and board_after == board_before)
   assert not ok or (board_after.startswith(board_before) and board_after.count(b"\n") == board_before.count(b"\n") + 1)
+
+
+GOOD = {"at": "2026-12-25T10:00:00Z", "unit": "U08", "round": 1, "closing": False, "text": "ok"}
+
+
+def write_board(store, *lines):
+  """`messages.jsonl` of `lines` (bytes as they are, a str as UTF-8), one per line, written as another writer would."""
+  raw = [line if isinstance(line, bytes) else line.encode("utf-8") for line in lines]
+  store.path("messages").write_bytes(b"\n".join(raw) + b"\n")
+
+
+@pytest.mark.parametrize("bad", [
+    "not json", "[1, 2]", json.dumps({**GOOD, "at": "yesterday"}), json.dumps({**GOOD, "unit": "U99"}),
+    json.dumps({**GOOD, "round": 0}), json.dumps({**GOOD, "round": "1"}), json.dumps({**GOOD, "round": True}),
+    json.dumps({**GOOD, "closing": "no"}), json.dumps({**GOOD, "text": "a ``` b"}), json.dumps({**GOOD, "text": "x" * 501}),
+    json.dumps({**GOOD, "text": "a\u001bb"}), json.dumps({**GOOD, "text": "ping @someone"}),
+    json.dumps({**GOOD, "text": "\ud800"}), b'{"at": "2026-12-25T10:00:00Z", "unit": "U08", "round": 1, "closing": false, "text": "\xff"}',
+])
+def test_readers_drop_invalid_lines(board, bad):
+  from superegm import messages
+  store, hid, _ = board
+  write_board(store, json.dumps({**GOOD, "text": "first"}), bad, json.dumps({**GOOD, "text": "last"}))
+  kept = [p["text"] for p in messages.valid_posts(store, hid)]
+  write_board(store, *[json.dumps({**GOOD, "text": f"p{i}"}) for i in range(1, 2002)])
+  capped = messages.valid_posts(store, hid)
+  assert kept == ["first", "last"]
+  assert [p["text"] for p in capped] == [f"p{i}" for i in range(1, 2001)]
+  assert set(capped[0]) == {"at", "unit", "round", "closing", "text"}
+
+
+def test_valid_posts_of_a_missing_board_is_empty(board):
+  from superegm import messages
+  store, hid, _ = board
+  assert messages.valid_posts(store, hid) == []
