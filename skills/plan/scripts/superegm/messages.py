@@ -11,6 +11,7 @@ import contextlib
 import fcntl
 import json
 import os
+import re
 import unicodedata
 from pathlib import Path
 
@@ -19,6 +20,7 @@ import superegm as core
 WRITES = frozenset(["messages", "launches"])  # the store kinds this subcommand writes: the board, and a launch's read cursor
 CONFIG_DEFAULTS, INIT_STEP, DOCTOR_CHECKS = {}, "", None  # no config key, init line or doctor line of its own
 MAX_CHARS, MAX_POSTS = 500, 2000  # a post's length; the posts a board holds, and the readers keep
+AT_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?")
 
 
 def register(subparsers):
@@ -113,7 +115,7 @@ def post(st: core.Store, args) -> int:
       problems.append(f"{st.handoff_id} is closed")
     if st.path("messages_archive").exists():
       problems.append("the board is archived (messages-archive.json exists)")
-    if sum(1 for raw in held.split(b"\n") if is_object(raw)) >= MAX_POSTS:
+    if len(valid_posts(st, st.handoff_id)) >= MAX_POSTS:
       problems.append(f"the board already holds {MAX_POSTS:,} posts")
     if problems:
       raise core.HandoffError("messages: post refused: " + "; ".join(problems))
@@ -122,8 +124,41 @@ def post(st: core.Store, args) -> int:
   return 0
 
 
-def is_object(raw: bytes) -> bool:
+def valid_posts(store: core.Store, handoff: str) -> list:
+  """The first `MAX_POSTS` valid lines of the handoff's `messages.jsonl`, oldest first, each `{"at", "unit", "round",
+  "closing", "text"}`: the one source `post`'s cap check and every reader read from. A line that fails
+  `valid_post` is dropped, whoever wrote it. `[]` when the file is missing; it takes no lock."""
+  hs = core.handoff_store(store, handoff)
   try:
-    return isinstance(json.loads(raw), dict)
-  except ValueError:
-    return False
+    held = hs.path("messages").read_bytes()
+  except FileNotFoundError:
+    return []
+  units, config = plan_units(hs), store.config or core.DEFAULT_CONFIG
+  posts = []
+  for raw in held.split(b"\n"):
+    post = valid_post(raw, units, config)
+    if post:
+      posts.append(post)
+      if len(posts) == MAX_POSTS:
+        break
+  return posts
+
+
+def valid_post(raw: bytes, units: set, config: dict) -> dict | None:
+  """The post a board line holds, or None. Its decoded JSON fields must be: `at` a timestamp, `unit` a unit id of the
+  plan, `round` a positive integer (a boolean is not one), `closing` a boolean and `text` passing `text_problems`."""
+  try:
+    data = json.loads(raw.decode("utf-8"))
+  except (ValueError, RecursionError):  # a UnicodeDecodeError is a ValueError
+    return None
+  if not isinstance(data, dict):
+    return None
+  at, unit, rnd, closing, text = (data.get(key) for key in ("at", "unit", "round", "closing", "text"))
+  if not (isinstance(at, str) and AT_RE.fullmatch(at) and isinstance(unit, str) and unit in units
+          and type(rnd) is int and rnd >= 1 and type(closing) is bool and isinstance(text, str)):
+    return None
+  try:
+    text.encode("utf-8")  # a lone surrogate, which JSON can carry, is not text
+  except UnicodeEncodeError:
+    return None
+  return None if text_problems(text, config) else {"at": at, "unit": unit, "round": rnd, "closing": closing, "text": text}
