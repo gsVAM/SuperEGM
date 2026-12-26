@@ -44,8 +44,11 @@ the first typed skill runs it when the file is missing. The steps:
    permission denial.
 
    The same probe prints one informational line, `board hooks:` (`ran` or `did not run`), for the two
-   hooks that bring the message board's new posts to a builder; it never changes the exit. A builder
-   reads the board in its launch prompt either way, so a `did not run` costs only the mid-session reads.
+   hooks that serve the message board: one shows a builder new posts after a commit or a push, the other
+   asks for its closing note and for a read of unread posts when it is about to stop; it never changes
+   the exit. A builder reads the board in its launch prompt either way, so a `did not run` costs the
+   mid-session reads and the closing-note reminder.
+
    The plugins and MCP servers a builder gets are named in the config, never installed in its
    profile. `builder.plugins` lists `<name>@<marketplace>` ids, each installed once into your own
    session's profile (`user` scope) and disabled there; each launch passes its directory by
