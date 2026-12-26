@@ -96,3 +96,45 @@ def test_template_check_reads_the_forms_it_renders(world, lacks, forms, refused)
         assert code == 0, out
     else:
         assert code == 1 and refused in out, out
+
+
+B1 = "- B1: an empty input — returns 0 (§3.2)"
+RUN_ITEM = "2. Run `pytest tests/test_u02.py -q` — the module's cases pass\n"
+U02_TEST = ", `tests/test_u02.py` (create)"
+
+
+def u02_with(lines, run_item=True, test_scope="tests/test_u02.py"):
+    """U02 a 1.3.1 unit with Behaviours `lines`, a DoD `Run` item or only `CI green on the head`, `test_scope` (modify) in its Scope or none."""
+    text = section_131("U02", "Worker", "\n".join(lines), blocked="U01")
+    assert RUN_ITEM in text and U02_TEST in text
+    text = text.replace(U02_TEST, f", `{test_scope}` (modify)" if test_scope else "")
+    if not run_item:
+        text = text.replace(RUN_ITEM, "").replace("3. Exists", "2. Exists").replace("4. CI green", "3. CI green")
+    return text
+
+
+def scanned(world, units):
+    """`units` graphed (exit 0), then scanned: the scan's output lines."""
+    spec, sha, plan, card = planned(world, units)
+    assert graph(world, plan, card)[0] == 0
+    return world.run("scan", "--plan", plan)[1].splitlines()
+
+
+@pytest.mark.parametrize("lines, run_item, test_scope, refused", [
+    ([B1, "- B2: a negative input — exits 1 (§3.2)"], True, "tests/test_u02.py", False),
+    ([B1, "- B2 a negative input — exits 1 (§3.2)"], True, "tests/test_u02.py", True),   # malformed
+    ([B1, "- B3: a negative input — exits 1 (§3.2)"], True, "tests/test_u02.py", True),   # id out of sequence
+    (["- B1: an empty input — returns 0"], True, "tests/test_u02.py", True),              # no (§…) citation
+    ([B1, "- none: nothing new"], True, "tests/test_u02.py", True),                       # none beside a B<n> line
+    ([B1], False, "tests/test_u02.py", True),                                             # no DoD Run item
+    ([B1], True, "tests/unit", True),                                                     # a directory names no test file
+    ([B1], True, None, True),                                                             # no test file in Scope
+    (["- none: a prose-only unit"], False, None, False),
+])
+def test_scan_behaviour_rule(world, lines, run_item, test_scope, refused):
+    # U02 a 1.3.1 unit with these Behaviours lines, a DoD `Run` item or only `CI green on the head`, and `test_scope` (modify) in its Scope or none;
+    # U01 a clean 1.3.0 unit; graphed (exit 0), then scanned: problems, scan's output lines
+    problems = scanned(world, (UNITS[0], u02_with(lines, run_item, test_scope)))
+    assert not any(": U01: " in p for p in problems)
+    assert any(p.startswith("behaviour: U02: ") for p in problems) is refused, problems
+    assert not any(p.split(":", 1)[0] in ("review-focus", "review-focus-test", "step-group", "step-scope") and ": U02: " in p for p in problems)
