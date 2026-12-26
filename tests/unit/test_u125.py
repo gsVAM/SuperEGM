@@ -273,6 +273,9 @@ def test_read_refuses_a_unit_outside_the_plan(board, cli, tmp_path):
 @pytest.mark.parametrize("command, fires", [
     ('git commit -m "S1"', True), ("git commit --amend --no-edit", True), ("<push>", True),
     ("git status", False), ("pytest tests/unit/test_u07.py -q", False), ("<push of U08 r1>", False),
+    ("cat <push>", False), ("printf 'example git commit -m x'", False), ("git log --grep commit", False),  # it names a commit or push, it runs none
+    ("cd /tmp && git commit -m x", True), ('git -C /tmp commit -m "a\nb"', True), ("git status\ngit commit -m x", True),
+    ("echo hi; <push>", True), ("GIT_EDITOR=true git commit --amend", True),
 ])
 def test_post_tool_hook_fires_on_commit_and_push(board, cli, command, fires):
   store, hid, _ = board
