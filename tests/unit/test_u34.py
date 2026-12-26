@@ -206,3 +206,15 @@ def test_the_persona_review_mode_applies_the_five_steps_in_order(step, needles):
   part = review[starts[i]:(starts + [len(review)])[i + 1]]
   assert all(n in part for n in needles), [n for n in needles if n not in part]
 
+
+def test_the_persona_brainstorm_mode_keeps_its_steps_and_weighs_by_the_five():
+  # brainstorm: from `### IF Mode: BRAINSTORM` to `### IF Mode: REVIEW`; persona: the whole file. Its three steps stand word for word (teammates.md quotes step 2), one line weighs the concept by the five steps, and the line naming the `proportion` seat says they do not apply there
+  persona = PERSONA.read_text(encoding="utf-8")
+  brainstorm = persona.split("### IF Mode: BRAINSTORM", 1)[1].split("### IF Mode: REVIEW", 1)[0]
+  for line in ("1. **YAGNI Assessment**: Does this feature actually need to exist right now?",
+               "2. **Codebase Reuse**: Perform codebase searches to identify existing components that could fulfill the feature's intent.",
+               "3. Report complexity risks and reuse opportunities back to the orchestrator."):
+    assert line in brainstorm, line
+  assert "the five steps" in brainstorm
+  assert any("`proportion`" in line and "do not apply" in line for line in persona.splitlines())
+
