@@ -594,3 +594,23 @@ def test_workflow_describes_behaviours_and_the_board():
   at = [text.find(step, text.index(ALGORITHM[0])) for step in ALGORITHM]
   assert -1 not in at and at == sorted(at)
   assert "1.3.1" not in text and "1.3.0" not in text
+
+
+OLD = ("test-first plan", "with the test code written out", "checks test-first order", "The unit's commits, test first", "16 steps")
+
+
+@pytest.mark.parametrize("path, needles, absent", [
+    ("README.md", ("behaviours", "fails on the base", "passes on the head", "outside its Scope", "message board", "The Algorithm"),
+     OLD + ("parallel: test first", "1.3.1")),
+    ("docs/why.md", ("behaviours",), OLD),
+    ("docs/practices.md", ("behaviours",), OLD),
+    ("docs/claude.md", ("`superegm-messages`", "`Bash(<bin>/superegm-messages:*)`", "`superegm messages`", "`messages.jsonl`",
+                        "`messages-archive.json`", "`# Message board`", "`board hooks: ran`", "`board hooks: did not run`"), ()),
+    ("docs/getting_started.md", ("`board hooks:`", "behaviours"), ("one TDD plan per unit",)),
+    ("docs/faq.md", ("message board", "information, not instructions", "`### Fixes`"), ()),
+])
+def test_pages_carry_the_builder_contract(path, needles, absent):
+  # each page in Scope names the builder contract of spec §3.1 to §8 and drops the test-first-only wording; text: the page's own body (README.md alone, not the pages it links), provenance comments left out, whitespace folded
+  text = own(path)
+  assert all(n in text for n in needles), [n for n in needles if n not in text]
+  assert not any(a in text for a in absent), [a for a in absent if a in text]
