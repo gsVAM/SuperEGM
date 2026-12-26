@@ -79,7 +79,7 @@ def run(args):
       return hook(args)
     except Exception:  # noqa: BLE001
       return 0
-  st = find_store(args)
+  st = find_store(args) if args.action == "post" else reader_store(args)
   try:  # a board or cursor the file system refuses is one refused line, never a traceback
     return post(st, args) if args.action == "post" else read(st, args)
   except OSError as error:
@@ -90,12 +90,12 @@ def hook(args) -> int:
   """`read --hook`: Claude Code's hook JSON on stdout, or nothing."""
   payload = json.load(sys.stdin)
   if args.hook == "post-tool" and fires(payload, args):
-    st = find_store(args)
-    text = new_text(core.handoff_store(st, st.handoff_id), valid_posts(st, st.handoff_id), args.unit, args.round)
+    st = reader_store(args)
+    text = new_text(core.handoff_store(st, st.handoff_id), numbered(st, st.handoff_id)[0], args.unit, args.round)
     if text:
       print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}))
   elif args.hook == "stop" and not payload.get("stop_hook_active"):
-    block = stop_block(find_store(args), args)
+    block = stop_block(reader_store(args), args)
     if block:
       print(json.dumps(block))
   return 0
@@ -109,11 +109,10 @@ STOP_UNREAD = "{count} posts from other builders are unread: run `{{messages}} r
 def stop_block(st: core.Store, args) -> dict | None:
   """The Stop hook's block, naming what is due before this launch stops: its closing post, and the posts of other
   builders it has not read (a count, moving no cursor); None when nothing is due."""
-  posts = valid_posts(st, st.handoff_id)
-  hs = core.handoff_store(st, st.handoff_id)
-  cursor = load_cursor(hs, args.unit, args.round)
-  unread = sum(1 for i, p in enumerate(posts) if i >= cursor and not own_round(p, args.unit, args.round))
-  reasons = [] if any(own_round(p, args.unit, args.round) and p["closing"] for p in posts) else [STOP_CLOSING]
+  pairs = numbered(st, st.handoff_id)[0]
+  cursor = load_cursor(core.handoff_store(st, st.handoff_id), args.unit, args.round)
+  unread = sum(1 for number, post in pairs if number >= cursor and not own_round(post, args.unit, args.round))
+  reasons = [] if any(own_round(post, args.unit, args.round) and post["closing"] for _, post in pairs) else [STOP_CLOSING]
   if unread:
     reasons.append(STOP_UNREAD.replace("{count}", str(unread)))
   if not reasons:
@@ -168,24 +167,37 @@ def plain_text(posts: list, unit: str, rnd: int) -> str:
   return render(shown, len(others) - len(shown))
 
 
+def reader_store(args) -> core.Store:
+  """The store of a `read`, once its `--unit` is a unit of the plan and its `--round` a positive integer: both name a
+  cursor file, and neither may carry a path."""
+  st = find_store(args)
+  if args.unit not in plan_units(core.handoff_store(st, st.handoff_id)):
+    raise core.HandoffError(f"messages: {args.unit} is not a unit of the plan")
+  if args.round < 1:
+    raise core.HandoffError(f"messages: --round {args.round} is not a positive integer")
+  return st
+
+
 def read(st: core.Store, args) -> int:
-  posts = valid_posts(st, st.handoff_id)
+  pairs = numbered(st, st.handoff_id)[0]
   if args.new:
-    text = new_text(core.handoff_store(st, st.handoff_id), posts, args.unit, args.round)
+    text = new_text(core.handoff_store(st, st.handoff_id), pairs, args.unit, args.round)
   else:
-    text = plain_text(posts, args.unit, args.round)
+    text = plain_text([post for _, post in pairs], args.unit, args.round)
   if text:
     print(text)
   return 0
 
 
 def cursor_path(hs: core.Store, unit: str, rnd: int) -> Path:
+  if not re.fullmatch(r"U\d{2,}", unit) or rnd < 1:  # a path never reaches the store through a cursor's name
+    raise core.HandoffError(f"messages: no cursor for unit {unit!r} round {rnd}")
   return hs.path("launches", f"{unit}_r{rnd}_messages.json")
 
 
 def load_cursor(hs: core.Store, unit: str, rnd: int) -> int:
-  """How many valid posts the launch has read (`0` for a launch with no cursor yet): the board is append-only and a
-  line's validity never changes, so a count is a stable position."""
+  """The line of the board the launch reads next (`0` for a launch with no cursor yet). A line number, which the
+  config and the plan, that decide which lines hold a valid post, do not move."""
   try:
     count = json.loads(core.read_text(cursor_path(hs, unit, rnd)))["read"]
   except (OSError, ValueError, KeyError, TypeError):
@@ -193,18 +205,18 @@ def load_cursor(hs: core.Store, unit: str, rnd: int) -> int:
   return count if type(count) is int and count >= 0 else 0
 
 
-def save_cursor(hs: core.Store, unit: str, rnd: int, count: int) -> None:
-  core.atomic_write(cursor_path(hs, unit, rnd), {"read": count})
+def save_cursor(hs: core.Store, unit: str, rnd: int, line: int) -> None:
+  core.atomic_write(cursor_path(hs, unit, rnd), {"read": line})
 
 
-def new_text(hs: core.Store, posts: list, unit: str, rnd: int) -> str:
-  """What `--new` prints: the oldest `NEW` posts after the launch's cursor that are not this round's own, the cursor
+def new_text(hs: core.Store, pairs: list, unit: str, rnd: int) -> str:
+  """What `--new` prints: the oldest `NEW` posts from the launch's cursor on that are not this round's own, the cursor
   left after the last one printed so the rest come next time; the cursor moves only when something was printed."""
   cursor = load_cursor(hs, unit, rnd)
-  fresh = [(i, p) for i, p in enumerate(posts) if i >= cursor and not own_round(p, unit, rnd)][:NEW]
+  fresh = [(number, post) for number, post in pairs if number >= cursor and not own_round(post, unit, rnd)][:NEW]
   if fresh:
     save_cursor(hs, unit, rnd, fresh[-1][0] + 1)
-  return render([p for _, p in fresh])
+  return render([post for _, post in fresh])
 
 
 def launch_text(store: core.Store, handoff: str, unit: str, rnd: int) -> str:
@@ -212,13 +224,13 @@ def launch_text(store: core.Store, handoff: str, unit: str, rnd: int) -> str:
   `""` when the plain read would print nothing or the board cannot be read, which never raises; the launch's cursor
   is set to the board's end, so no hook or read repeats what the prompt shows."""
   try:
-    posts = valid_posts(store, handoff)
-    text = plain_text(posts, unit, rnd)
+    pairs, lines = numbered(store, handoff)
+    text = plain_text([post for _, post in pairs], unit, rnd)
   except Exception:  # noqa: BLE001  a board fault must not stop a launch
     return ""
   try:
-    save_cursor(core.handoff_store(store, handoff), unit, rnd, len(posts))
-  except OSError:
+    save_cursor(core.handoff_store(store, handoff), unit, rnd, lines)
+  except (OSError, core.HandoffError):
     pass  # no cursor: a hook shows the posts again, which is all it costs
   return text
 
@@ -284,20 +296,30 @@ def valid_posts(store: core.Store, handoff: str) -> list:
   """The first `MAX_POSTS` valid lines of the handoff's `messages.jsonl`, oldest first, each `{"at", "unit", "round",
   "closing", "text"}`: the one source `post`'s cap check and every reader read from. A line that fails
   `valid_post` is dropped, whoever wrote it. `[]` when the file is missing; it takes no lock."""
+  return [post for _, post in numbered(store, handoff)[0]]
+
+
+def numbered(store: core.Store, handoff: str) -> tuple:
+  """`valid_posts` with each post's line number in the file, and the number of lines the file holds: `([(line, post)],
+  lines)`. A read cursor is a line number, for which line holds a post depends on the config and the plan, which each
+  command reads anew, where the lines of an append-only file do not move."""
   hs = core.handoff_store(store, handoff)
   try:
     held = hs.path("messages").read_bytes()
   except FileNotFoundError:
-    return []
+    return [], 0
   units, config = plan_units(hs), store.config or core.DEFAULT_CONFIG
+  rows = held.split(b"\n")
+  if rows[-1] == b"":  # what follows the last newline is no line
+    rows.pop()
   posts = []
-  for raw in held.split(b"\n"):
+  for number, raw in enumerate(rows):
     post = valid_post(raw, units, config)
     if post:
-      posts.append(post)
+      posts.append((number, post))
       if len(posts) == MAX_POSTS:
         break
-  return posts
+  return posts, len(rows)
 
 
 def valid_post(raw: bytes, units: set, config: dict) -> dict | None:
