@@ -24,9 +24,10 @@ CHECKBOX_RE = re.compile(r"^\s*- \[[ xX]\]")
 CITE_RE = re.compile(r"(?<![\w./-])([\w./-]*\w\.[A-Za-z]\w*):\d+")  # a `path:<line>` code cite
 SCOPE_CITES = 10  # more cites than this into the unit's own Scope paths warns (spec section 6.5)
 FOCUS_RE = re.compile(r"^- (U\d{2,}): .+; pinned by `([^`]+)`$")
-BEHAVIOUR_LINE_RE = re.compile(r"^- B(\d+): \S.*$")
+BEHAVIOUR_LINE_RE = re.compile(r"^- B(\d+): (\S.*)$")
 NONE_LINE_RE = re.compile(r"^- none: \S.*$")
-BEHAVIOUR_CITE_RE = re.compile(r"\(§[^)\s][^)]*\)")
+BEHAVIOUR_CITE_RE = re.compile(r"^(.*?)\s*\(§[^)\s][^)]*\)$")  # the line's end: its citation, the text before it in group 1
+SITUATION_OUTCOME_RE = re.compile(r"\S.* — \S")
 PLACEHOLDERS = ("TBD", "handle edge cases", "add appropriate validation", "write tests for the above")
 
 
@@ -145,19 +146,26 @@ def rule_form(uid, body, handoff):
 
 
 def rule_behaviour(uid, body, handoff):
-  """A 1.3.1 unit's `Behaviours` lines (spec section 3.2): well formed, numbered from B1 with no gap, each citing the spec,
-  no `none` line beside a `B<n>` line; a `B<n>` line needs a DoD `Run` item and a test file in the unit's Scope."""
-  if handoff.plan.units[uid].form != "1.3.1" or core.body.form(body) != "1.3.1":  # a form mismatch is the `form` rule's
+  """A 1.3.1 unit's `Behaviours` lines (spec section 3.2): `- B<n>: <situation> — <outcome> (§<section>)`, numbered from B1
+  with no gap, no `none` line beside a `B<n>` line; a `B<n>` line needs a DoD `Run` item and a test file in the unit's Scope.
+  The lines are the body's, as `body.behaviours` reads them, unstripped; a body that does not read 1.3.1 (the `form` rule's
+  refusal) has the unit's own lines checked, so a unit of only malformed lines is still told what is malformed."""
+  unit = handoff.plan.units[uid]
+  if unit.form != "1.3.1":
     return []
+  lines = core.body.sections(body).get("Behaviours", []) if core.body.form(body) == "1.3.1" else unit.behaviours.splitlines()
   problems, numbered, nones = [], 0, 0
-  for line in (l.strip() for l in core.body.sections(body).get("Behaviours", []) if l.strip()):
+  for line in (l.rstrip() for l in lines if l.strip()):
     match = BEHAVIOUR_LINE_RE.match(line)
     if match:
       numbered += 1
+      cited = BEHAVIOUR_CITE_RE.match(match.group(2))
       if int(match.group(1)) != numbered:
         problems.append(f"behaviour: {uid}: id out of sequence, expected B{numbered}: {line}")
-      if not BEHAVIOUR_CITE_RE.search(line):
-        problems.append(f"behaviour: {uid}: no (§…) citation: {line}")
+      if not cited:
+        problems.append(f"behaviour: {uid}: no (§…) citation at the end of the line: {line}")
+      elif not SITUATION_OUTCOME_RE.search(cited.group(1)):
+        problems.append(f"behaviour: {uid}: malformed, a situation and an outcome apart by ` — ` before the citation: {line}")
     elif NONE_LINE_RE.match(line):
       nones += 1
     else:
@@ -169,7 +177,7 @@ def rule_behaviour(uid, body, handoff):
   if numbered:
     if not any(kind == "run" for _, kind, _ in core.body.dod_items(body)):
       problems.append(f"behaviour: {uid}: a `B<n>` line but no DoD `Run` item")
-    files = [p for p, _ in handoff.plan.units[uid].scope if "." in p.split("/")[-1]]  # a path reads as a file when its last segment holds a `.`
+    files = [p for p, _ in unit.scope if "." in p.split("/")[-1]]  # a path reads as a file when its last segment holds a `.`
     if not any(TEST_RE.search(p) for p in files):
       problems.append(f"behaviour: {uid}: a `B<n>` line but no test file in Scope")
   return problems
@@ -201,8 +209,10 @@ ONLY_1_3_0 = ("review-focus", "review-focus-test", "step-group", "step-scope")  
 
 
 def scan_body(uid: str, body: str, handoff: graph.Handoff) -> list:
-  form = core.body.form(body)
-  return [problem for name, rule in RULES.items() if form == "1.3.0" or name not in ONLY_1_3_0 for problem in rule(uid, body, handoff)]
+  """The 1.3.0 rules run on a 1.3.0 body of a 1.3.0 unit; a unit or a body of the other form gets the `form` and
+  `behaviour` rules' word, not a 1.3.0 rule's complaint of a section it must not have."""
+  only_1_3_0 = core.body.form(body) == "1.3.0" and handoff.plan.units[uid].form == "1.3.0"
+  return [problem for name, rule in RULES.items() if only_1_3_0 or name not in ONLY_1_3_0 for problem in rule(uid, body, handoff)]
 
 
 def step_count(body: str) -> tuple:
