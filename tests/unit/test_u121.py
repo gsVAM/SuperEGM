@@ -10,7 +10,7 @@ import json
 
 import pytest
 import superegm as core
-from superegm import atomic_write, body, graph as graph_mod
+from superegm import atomic_write, body, graph as graph_mod, tdd_order
 
 from conftest import REPO, set_config
 from test_plan import UNITS, body_of, find, graph, planned, section, store_root
@@ -191,3 +191,19 @@ def test_postmortem_plan_table_counts_behaviours(world):
             for line in report.split("## Plan against actual\n", 1)[1].split("\n## ", 1)[0].splitlines() if line.startswith("|")]
     planned_steps = {row[0]: row[rows[0].index("planned steps")] for row in rows[2:]}
     assert planned_steps == {"U01": "1", "U02": "3"}
+
+
+BODY_131 = ("## Definition of done\n1. Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)\n"
+            "2. Run `pytest tests/unit/test_x.py -q` — passes\n\n## Behaviours\n- B1: an empty input — returns 0 (§3.2)\n")
+BODY_130 = "## Steps\n1. Write the failing test `test_a` in `tests/unit/test_x.py`:\n   Implement `a()` in `src/x.py`.\n"
+
+
+@pytest.mark.parametrize("commits", [
+    [],
+    [("wip", ["src/x.py", "tests/unit/test_x.py"])],
+    [("feat(S1): a", ["src/x.py"]), ("test(S1): a", ["src/x.py"])],  # a test(S<n>) subject touching source
+])
+def test_tdd_order_skips_a_1_3_1_body(commits):
+    # §3.2: a 1.3.1 body is skipped whole, the test(S<n>) path check included; a 1.3.0 body keeps 1.3's failures
+    assert tdd_order.check(BODY_131, commits) == []
+    assert tdd_order.check(BODY_130, [("feat(S1): a", ["src/x.py"])]) == ["S1: no test(S1) commit touches tests/unit/test_x.py"]
