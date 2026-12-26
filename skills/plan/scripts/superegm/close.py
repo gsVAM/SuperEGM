@@ -107,10 +107,17 @@ def archive(store: core.Store, state: dict, repo: str, tracking) -> None:
     assert isinstance(parts, list) and all(isinstance(part, str) and part for part in parts)
   except (ValueError, KeyError, TypeError, AssertionError) as error:
     raise core.HandoffError(f"close: {path}: the archive records no list of parts") from error
-  if parts and not tracking:
+  if not parts:
+    return
+  if not tracking:
     core.journal(store, f"close: the board of {hid} not posted: no tracking issue")
     return
+  me = core.gh_retry(["api", "user", "-q", ".login"]).strip().lower()  # the account `close` posts as
+  have = {(comment.get("body") or "").split("\n", 1)[0].rstrip("\r") for comment in core.gh_pages(f"repos/{repo}/issues/{tracking}/comments")
+          if ((comment.get("user") or {}).get("login") or "").lower() == me}
   for k, part in enumerate(parts, 1):
+    if part.split("\n", 1)[0] in have:  # another account's comment with the marker suppresses nothing
+      continue
     name = body_file(part, store.root)
     try:
       core.gh(["issue", "comment", str(tracking), "-R", repo, "--body-file", name])
