@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U10's tests of the foreman's helper subcommands.
-# Modified by SuperEGM (gsVAM), 2026: collect reads rulings through `ruling_of` and the record (U22).; the forge check drops an outer run's `GIT_CONFIG_` pairs (1.2.1 wave fix); the cap tests set the review's stored `cap` in place of the `review.CAP` monkeypatch (U36); the Astra brief's sections pin includes `Amendments` (U97); the `prepared:` line's full head and `collected:` pinned by its first line (U101's recovering a round, 1.3 design section 3.4); the recorded `test_delta` entries carry their settlement key (U102, 1.3 design section 3.5); the seed config carries each kind's fixed panel (U109, 1.3 design section 3.10).
+# Modified by SuperEGM (gsVAM), 2026: collect reads rulings through `ruling_of` and the record (U22).; the forge check drops an outer run's `GIT_CONFIG_` pairs (1.2.1 wave fix); the cap tests set the review's stored `cap` in place of the `review.CAP` monkeypatch (U36); the Astra brief's sections pin includes `Amendments` (U97); the `prepared:` line's full head and `collected:` pinned by its first line (U101's recovering a round, 1.3 design section 3.4); the recorded `test_delta` entries carry their settlement key (U102, 1.3 design section 3.5); the seed config carries each kind's fixed panel (U109, 1.3 design section 3.10); U129's prose tests of the foreman's brief and `change-review` (1.3.1 design sections 4.4 and 7.2).
 
 """U10: foreman dispatch, prepare, collect, tdd-order, review post. This file replaces U03's nine moved
 prepare/collect tests (they pin `--round`, `--run-folder`, `--verdict`, `head-moved`, `launched` and `--remove`:
@@ -1280,3 +1280,17 @@ def test_a_directory_scope_path_covers_the_files_under_it(tmp_path):
   changed = ["libs/c/corpus/a.json", "libs/c/corpus/sub/b.json", "libs/c/corpus.json", "libs/c/corpusx/c.json", "src/x.py"]
   lines, _ = foreman_findings(1, "ci green", "", ["libs/c/corpus", "src/x.py"], tmp_path, changed, "", [], "builder-bot", None, None)
   assert [l.split(" | ")[2] for l in lines] == ["libs/c/corpus.json", "libs/c/corpusx/c.json"]
+
+
+def test_foreman_brief_reads_the_body_by_its_form():
+  # spec §7.2, §4.4, §3.2: collect's findings gain `behaviour:` and `fix:`, settled like a DoD finding; the Standard exempts a declared fix in a body
+  # whose `## Behaviours` holds a `- B<n>:` or `- none:` line; `tdd-order` is named for a body with Steps alone; brief: foreman_brief.md, whitespace
+  # folded; standard: its `- Standard:` bullet
+  raw = (ROOT / "skills/wave/references/foreman_brief.md").read_text(encoding="utf-8")
+  brief = " ".join(raw.split())
+  standard = " ".join(raw.split("- Standard:")[1].split("\n\n")[0].split())
+  for needle in ("`behaviour:`", "`fix:`", "settled like a DoD finding"):
+    assert needle in brief, needle
+  for needle in ("`### Fixes`", "a `- B<n>:` or `- none:` line", "not product source", "never against a Step's wording"):
+    assert needle in standard, needle
+  assert all("Steps" in s or "1.3.0" in s for s in brief.split(". ") if "tdd-order" in s)
