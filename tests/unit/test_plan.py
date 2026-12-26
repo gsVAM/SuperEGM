@@ -814,9 +814,14 @@ def u02_of(kind):
   head, rest = text.split("Review focus (this unit)\n", 1)
   focus_steps, tail = ("Review focus (this unit)\n" + rest).split("Decide before build\n", 1)
   tail = "Decide before build\n" + tail
+  focus = focus_steps.split("Steps\n1.", 1)[0]  # the Review focus section alone
   return {
     "a Steps section and a Behaviours section": head + focus_steps + BEHAVIOUR_SECTION + "\n" + tail,
     "a Behaviours section and a Steps section": head.replace(ITEM_1_130, ITEM_1_131) + BEHAVIOUR_SECTION + "\n" + focus_steps + tail,
+    "a Review focus section and a Behaviours section": head.replace(ITEM_1_130, ITEM_1_131) + focus + BEHAVIOUR_SECTION + "\n" + tail,
+    "a Behaviours section and a Review focus section": head.replace(ITEM_1_130, ITEM_1_131) + BEHAVIOUR_SECTION + "\n" + focus + tail,
+    "a Behaviours section after the decisions of a Steps unit": head + focus_steps + tail + "\n" + BEHAVIOUR_SECTION,
+    "a Steps section after the decisions of a Behaviours unit": head.replace(ITEM_1_130, ITEM_1_131) + BEHAVIOUR_SECTION + "\n" + tail + "\n" + focus_steps,
     "neither a Steps nor a Behaviours section": head + tail,
     "a Behaviours section and 1.3's item 1": head + BEHAVIOUR_SECTION + "\n" + tail,
     "a Steps section and §3.1's item 1": head.replace(ITEM_1_130, ITEM_1_131) + focus_steps + tail,
@@ -826,6 +831,10 @@ def u02_of(kind):
 @pytest.mark.parametrize("u02, message", [
   ("a Steps section and a Behaviours section", "U02: a `Steps` section and a `Behaviours` section"),
   ("a Behaviours section and a Steps section", "U02: a `Steps` section and a `Behaviours` section"),
+  ("a Review focus section and a Behaviours section", "U02: a `Review focus (this unit)` section and a `Behaviours` section"),  # no Steps to name
+  ("a Behaviours section and a Review focus section", "U02: a `Review focus (this unit)` section and a `Behaviours` section"),
+  ("a Behaviours section after the decisions of a Steps unit", "U02: a `Steps` section and a `Behaviours` section"),
+  ("a Steps section after the decisions of a Behaviours unit", "U02: a `Steps` section and a `Behaviours` section"),
   ("neither a Steps nor a Behaviours section", "U02: neither a `Steps` nor a `Behaviours` section"),
   ("a Behaviours section and 1.3's item 1", ITEM_1_131),
   ("a Steps section and §3.1's item 1", ITEM_1_130),
@@ -836,3 +845,14 @@ def test_graph_refuses_a_unit_of_both_forms_or_neither(world, u02, message):
   plan.write_text(plan_text(spec, (UNITS[0], u02_of(u02), UNITS[2])), encoding="utf-8")
   code, out = graph(world, plan, card)
   assert code == 1 and f"{plan}:" in out and "U02" in out and message in out, out
+
+
+def test_graph_reads_a_section_heading_outside_a_fence_only(world):
+  # a fenced test fixture holding a standalone `Behaviours` line is Steps text, as in 1.3: the unit stays 1.3.0 and graphs
+  spec, sha, plan, card = planned(world)
+  units = tuple(u.replace(f"   def test_u0{n}_empty():", f"   FIXTURE = '''\nBehaviours\n'''\n   def test_u0{n}_empty():") for n, u in enumerate(UNITS, 1))
+  assert all("\nBehaviours\n" in u for u in units)
+  plan.write_text(plan_text(spec, units), encoding="utf-8")
+  code, out = graph(world, plan, card)
+  assert code == 0, out
+  assert "\nBehaviours\n" in body_of(world, "U02") and "## Behaviours" not in body_of(world, "U02")
