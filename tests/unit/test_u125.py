@@ -207,3 +207,32 @@ def test_plain_read_of_an_empty_board_prints_nothing(board, cli):
   _, hid, _ = board
   result = cli("messages", "read", "--handoff", hid, "--unit", "U07", "--round", "1")
   assert (result.code, result.out) == (0, "")
+
+
+def texts(out):
+  """The post texts (first lines) a read printed, in order."""
+  return [line.split("] ", 1)[1] for line in out.splitlines() if line.startswith("[")]
+
+
+def test_read_new_prints_twenty_after_the_cursor(board, cli):
+  from superegm import messages
+  store, hid, _ = board
+  new = lambda unit, rnd: cli("messages", "read", "--handoff", hid, "--unit", unit, "--round", str(rnd), "--new")
+  write_board(store, *[entry("U08", 1, f"p{i}", i) for i in range(1, 11)], entry("U07", 1, "mine", 11),
+              *[entry("U08", 1, f"p{i}", i + 1) for i in range(11, 46)])
+  outs = [new("U07", 1).out]
+  between = cli("messages", "read", "--handoff", hid, "--unit", "U07", "--round", "1")  # a plain read moves no cursor
+  outs += [new("U07", 1).out, new("U07", 1).out, new("U07", 1).out]
+  runs = [texts(out) for out in outs]
+  other = texts(new("U07", 2).out)
+  launched = messages.launch_text(store, hid, "U07", 3)
+  after_launch = new("U07", 3).out
+  write_board(store, *[entry("U09", 1, f"own{i}", i) for i in range(1, 4)])
+  own = messages.launch_text(store, hid, "U09", 1)
+  assert between.code == 0 and texts(between.out)[:3] == ["p1", "p2", "p3"]
+  assert runs[0] == [f"p{i}" for i in range(1, 21)] and runs[1] == [f"p{i}" for i in range(21, 41)]
+  assert runs[2] == [f"p{i}" for i in range(41, 46)] and outs[3] == ""
+  assert outs[0].splitlines()[0] == PREAMBLE and store.path("launches", "U07_r1_messages.json").is_file()
+  assert other == [f"p{i}" for i in range(1, 11)] + ["mine"] + [f"p{i}" for i in range(11, 20)]
+  assert launched.splitlines()[0] == PREAMBLE and "p45" in launched and after_launch == "" and own == ""
+  assert store.path("launches", "U09_r1_messages.json").is_file()
