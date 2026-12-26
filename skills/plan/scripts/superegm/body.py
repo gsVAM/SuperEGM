@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by the elephant-goldfish-model Astra fork (gsVAM), 2026.
-# Modified by SuperEGM (gsVAM), 2026: the issue-body parsers of spec section 9.1; EGM's `fill_numbers` and `normalise` moved here; a Step's command defaults from its `Write` line; U109's `step_paths` reads only path-shaped spans, and `run_commands` takes the same test path (1.3 design section 3.10).
+# Modified by SuperEGM (gsVAM), 2026: the issue-body parsers of spec section 9.1; EGM's `fill_numbers` and `normalise` moved here; a Step's command defaults from its `Write` line; U109's `step_paths` reads only path-shaped spans, and `run_commands` takes the same test path (1.3 design section 3.10); U121's `behaviours` and `form` read a 1.3.1 body (1.3.1 design section 3.2).
 
 """The unit issue body (spec section 9.1) read back: its marker, its DoD items,
 its Steps' commands and paths, and the interfaces it consumes."""
@@ -16,6 +16,8 @@ SPAN_RE = re.compile(r"`([^`]+)`")
 CONSUMES_RE = re.compile(r"^- Consumes: (.+) \((U\d{2,})\)\s*$")
 PARAMETRIZE_RE = re.compile(r"@pytest\.mark\.parametrize")
 PATH_EXT_RE = re.compile(r"\.[A-Za-z][A-Za-z0-9]*$")
+BEHAVIOUR_RE = re.compile(r"^- (B\d+): (.*?)\s*$")
+FORM_LINE_RE = re.compile(r"^- (?:B\d+|none):")
 
 
 def sections(body: str) -> dict:
@@ -40,6 +42,22 @@ def steps(body: str) -> list:
     elif groups:
       groups[-1][1].append(line)
   return groups
+
+
+def behaviours(body: str) -> list:
+  """`(id, text)` per `- B<n>: <text>` line of the `## Behaviours` section; `[]` for a `- none:` line and for a 1.3.0 body."""
+  found = []
+  for line in sections(body).get("Behaviours", []):
+    match = BEHAVIOUR_RE.match(line)
+    if match:
+      found.append((match.group(1), match.group(2)))
+  return found
+
+
+def form(body: str) -> str:
+  """`"1.3.1"` when the `## Behaviours` section holds a `- B<n>:` or `- none:` line, else `"1.3.0"`
+  (spec section 3.2's form test, the one every reader uses)."""
+  return "1.3.1" if any(FORM_LINE_RE.match(l) for l in sections(body).get("Behaviours", [])) else "1.3.0"
 
 
 def run_commands(body: str) -> list:
