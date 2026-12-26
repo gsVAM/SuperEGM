@@ -856,3 +856,22 @@ def test_graph_reads_a_section_heading_outside_a_fence_only(world):
   code, out = graph(world, plan, card)
   assert code == 0, out
   assert "\nBehaviours\n" in body_of(world, "U02") and "## Behaviours" not in body_of(world, "U02")
+
+
+from superegm.body import form as body_form
+
+
+@pytest.mark.parametrize("indented, form", [("Steps", "1.3.0"), ("Review focus (this unit)", "1.3.0"), ("Behaviours", "1.3.1")])
+def test_graph_reads_an_indented_section_heading(world, indented, form):
+  # a heading line with leading whitespace is the heading, as `_heading` read it in 1.3: the unit graphs in its own form
+  spec, sha, plan, card = planned(world)
+  if form == "1.3.0":
+    u02 = u02_of("a Steps section and §3.1's item 1").replace(ITEM_1_131, ITEM_1_130)
+  else:
+    u02 = u02_of("a Behaviours section and 1.3's item 1").replace(ITEM_1_130, ITEM_1_131)
+  u02 = u02.replace(f"\n{indented}\n", f"\n  {indented}\n", 1)
+  assert f"\n  {indented}\n" in u02
+  plan.write_text(plan_text(spec, (UNITS[0], u02, UNITS[2])), encoding="utf-8")
+  code, out = graph(world, plan, card)
+  assert code == 0, out
+  assert body_form(body_of(world, "U02")) == form
