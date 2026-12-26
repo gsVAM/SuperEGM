@@ -858,6 +858,19 @@ def test_graph_reads_a_section_heading_outside_a_fence_only(world):
   assert "\nBehaviours\n" in body_of(world, "U02") and "## Behaviours" not in body_of(world, "U02")
 
 
+def test_graph_keeps_a_fence_open_past_a_fence_line_with_an_info_string(world):
+  # inside a fenced test, a fixture line "```markdown" opens no fence and closes none (it carries an info string), so the
+  # `Behaviours` line after it is still Steps text, as in 1.3: the unit stays 1.3.0 and graphs
+  spec, sha, plan, card = planned(world)
+  units = tuple(u.replace(f"   def test_u0{n}_empty():", f"   FIXTURE = '''\n   ```markdown\n   Behaviours\n   '''\n   def test_u0{n}_empty():")
+                for n, u in enumerate(UNITS, 1))
+  assert all("\n   ```markdown\n   Behaviours\n" in u for u in units)
+  plan.write_text(plan_text(spec, units), encoding="utf-8")
+  code, out = graph(world, plan, card)
+  assert code == 0, out
+  assert "\n   Behaviours\n" in body_of(world, "U02") and "## Behaviours" not in body_of(world, "U02")
+
+
 from superegm.body import form as body_form
 
 
