@@ -114,6 +114,12 @@ class Plan(core.Plan):
       self._fail(min(i, len(lines) - 1), f"{uid}: expected `{name}`")
     return i + 1
 
+  def _next_line(self, lines, i):
+    """The next non-blank line from `i`, stripped, or None."""
+    while i < len(lines) and not lines[i].strip():
+      i += 1
+    return lines[i].strip() if i < len(lines) else None
+
   def _parse_unit(self, lines, i):
     match = core.UNIT_RE.match(lines[i])
     uid, title = match.group(1), match.group(2)
@@ -169,25 +175,37 @@ class Plan(core.Plan):
       i += 1
     if len(unit.dod) < 2:
       self._fail(i, f"{uid}: definition of done needs item 1 and a `Run`, `Exists` or CI item")
+    both = f"{uid}: a `Steps` section and a `Behaviours` section: a unit holds one"
+    neither = f"{uid}: neither a `Steps` nor a `Behaviours` section"
     if unit.form == "1.3.1":
       i = self._heading(lines, i, uid, "Behaviours")
       start = i
       while i < len(lines) and lines[i] != "Decide before build" and not core.UNIT_RE.match(lines[i]) \
           and not lines[i].startswith("## "):
         i += 1
+      if any(l.strip() in ("Review focus (this unit)", "Steps") for l in lines[start:i]):
+        self._fail(start, both)
       unit.behaviours = "\n".join(lines[start:i]).strip("\n")
       if not unit.behaviours:
         self._fail(start, f"{uid}: empty Behaviours")
     else:
+      if self._next_line(lines, i) == "Decide before build":
+        self._fail(i, neither)
       i = self._heading(lines, i, uid, "Review focus (this unit)")
       while i < len(lines) and lines[i].startswith("- "):
         unit.review_focus.append(lines[i].rstrip())
         i += 1
+      if self._next_line(lines, i) == "Behaviours":
+        self._fail(i, both)
+      if self._next_line(lines, i) != "Steps":
+        self._fail(i, neither)
       i = self._heading(lines, i, uid, "Steps")
       start = i
       while i < len(lines) and lines[i] != "Decide before build" and not core.UNIT_RE.match(lines[i]) \
           and not lines[i].startswith("## "):
         i += 1
+      if any(l.strip() == "Behaviours" for l in lines[start:i]):
+        self._fail(start, both)
       unit.steps = "\n".join(lines[start:i]).strip("\n")
       if not unit.steps:
         self._fail(start, f"{uid}: empty Steps")
