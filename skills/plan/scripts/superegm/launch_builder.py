@@ -168,7 +168,8 @@ def prepare(args, card):
   audit = AUDIT_LINE.format(owner=record["launched"].get("by", "unknown"),  # a pre-upgrade mark records no login
                             runcard=args.runcard, unit=unit, handoff=st.handoff_id)
   text = prompt_text(number, unit, issue_body, orders_text(tools, launched_gh, builder_config["max_subagent_calls"], str(bin_dir / "superegm-precheck"),
-                                                           merge=merge is not None, attempts=attempts, push=str(bin_dir / "superegm-push")), orient_text, comments, reviews, pr, builder, audit, pr_block,
+                                                           merge=merge is not None, attempts=attempts, push=str(bin_dir / "superegm-push"),
+                                                           messages=str(bin_dir / "superegm-messages")), orient_text, comments, reviews, pr, builder, audit, pr_block,
                      spec_range=range_text, owners=config.get("owners") or [], foreman=foreman_data,
                      amendments=amendments_for(st, unit, issue_body), corrections=corrections, ignored=ignored)
   if merge:
@@ -262,10 +263,12 @@ SUBAGENTS_RE = re.compile(r"(?:\n<!-- subagents(?: Agent)?: [^\n]* -->)+\n")  # 
 MERGE_RE = re.compile(r"\n<!-- merge: ([^\n]*) -->\n")  # the merge orders' line (spec section 6.1)
 
 
-def orders_text(tools: list, gh: str, cap: int, precheck: str = "", merge: bool = False, attempts: int = 3, push: str = "") -> str:
+def orders_text(tools: list, gh: str, cap: int, precheck: str = "", merge: bool = False, attempts: int = 3, push: str = "",
+                messages: str = "") -> str:
   """`references/builder_orders.md` as one launch reads it: `{{gh}}` the launched `gh`, `{{precheck}}` the launch's
   `superegm-precheck` script and `{{attempts}}` its `builder.precheck_attempts` (U67), `{{allowed}}` the launch's
-  allow-list `tools`, one `- \\`<entry>\\`` line each, and `{{push}}` its `superegm-push` script (U108), `{{skills}}` the skills
+  allow-list `tools`, one `- \\`<entry>\\`` line each, and `{{push}}` its `superegm-push` script (U108), `{{messages}}`
+  its `superegm-messages` script, `""` when none is given (1.3.1 design section 6.2, U126), `{{skills}}` the skills
   the allow-list names, `none` when it names none, and `{{subagents}}` the sentence of the `<!-- subagents Agent: -->`
   line, `{{cap}}` filled, when the list carries `Agent`, else that of the `<!-- subagents: -->` line; both lines removed.
   The `<!-- merge: -->` line becomes a `## The merge orders` section on a launch carrying merge orders (`merge`,
@@ -276,7 +279,7 @@ def orders_text(tools: list, gh: str, cap: int, precheck: str = "", merge: bool 
   line = next(l for l in text.splitlines() if l.startswith(marker))
   sentence = line[len(marker):].removesuffix(" -->").replace("{{cap}}", str(cap))
   text = SUBAGENTS_RE.sub("", text, count=1).replace("{{subagents}}", sentence)
-  text = text.replace("{{attempts}}", str(attempts)).replace("{{push}}", push)
+  text = text.replace("{{attempts}}", str(attempts)).replace("{{push}}", push).replace("{{messages}}", messages)
   text = text.replace("{{gh}}", gh).replace("{{precheck}}", precheck).replace("{{skills}}", ", ".join(skill_names(tools)) or "none")
   return text.replace("{{allowed}}", "\n".join(f"- `{entry}`" for entry in tools))  # last: no entry is read as a placeholder
 
