@@ -99,3 +99,23 @@ def test_allow_list_admits_the_messages_script():
   assert tools.count("Bash(/bin/U07_r1_bin/superegm-messages:*)") == 1
   assert {"Bash(/bin/U07_r1_bin/superegm-push:*)", "Bash(/bin/U07_r1_bin/superegm-precheck:*)", "Bash(git reset --hard:*)"} <= set(tools)
   assert not any("superegm-messages" in t for t in launch_builder.allowed_tools(configured, "superegm/h/U07", body_text, "/usr/local/bin/gh"))
+
+
+def prompt_part(s, heading: str, rnd: int = 1) -> str:
+  """The part of U07's round-`rnd` prompt file that starts with `heading`, as `prompt_text` joins its parts."""
+  text = s.path("launches", f"{UNIT}_r{rnd}_prompt.md").read_text(encoding="utf-8")
+  return next(part for part in text.split("\n\n---\n\n") if part.startswith(heading))
+
+
+def test_orders_fill_the_messages_placeholder(world, monkeypatch, spawn_fake, tmp_path):
+  # orders: the `# Builder orders` section of U07 round 1's launch prompt, the orders file read holding the line "Post with `{{messages}} post <file>`."; script: that launch's <bin>/superegm-messages
+  orders_file = tmp_path / "builder_orders.md"
+  orders_file.write_text(launch_builder.ORDERS.read_text(encoding="utf-8") + "\nPost with `{{messages}} post <file>`.\n", encoding="utf-8")
+  monkeypatch.setattr(launch_builder, "ORDERS", orders_file)
+  s, card, hid = seeded(world, monkeypatch)
+  assert launch_u07(world, s, card).code == 0
+  orders = prompt_part(s, "# Builder orders")
+  script = s.path("launches", f"{UNIT}_r1_bin", "superegm-messages")
+  assert "{{messages}}" not in orders and f"Post with `{script} post <file>`." in orders
+  # no script given: the placeholder is filled empty, as `{{push}}` is
+  assert "{{messages}}" not in launch_builder.orders_text(["Read"], "/usr/local/bin/gh", 12)
