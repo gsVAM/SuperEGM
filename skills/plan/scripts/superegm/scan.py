@@ -205,6 +205,13 @@ def scan_body(uid: str, body: str, handoff: graph.Handoff) -> list:
   return [problem for name, rule in RULES.items() if form == "1.3.0" or name not in ONLY_1_3_0 for problem in rule(uid, body, handoff)]
 
 
+def step_count(body: str) -> tuple:
+  """`(count, noun)`: the `B<n>` lines of a 1.3.1 body, else the Steps of a 1.3.0 body (spec section 3.2)."""
+  if core.body.form(body) == "1.3.1":
+    return len(core.body.behaviours(body)), "behaviours"
+  return len(core.body.step_paths(body)), "Steps"
+
+
 def numbers(uid: str, body: str, handoff: graph.Handoff) -> dict:
   """The proportion reviewer's evidence: bytes, the share inside fences (fence
   lines included), Steps, the Design range's bytes in the spec, and the ratio."""
@@ -219,7 +226,7 @@ def numbers(uid: str, body: str, handoff: graph.Handoff) -> dict:
   spec_lines = core.read_text(handoff.design_path).splitlines(keepends=True)
   spec_bytes = len("".join(spec_lines[start - 1:end]).encode("utf-8"))
   found = {"bytes": size, "fenced_share": round(fenced / size, 2) if size else 0.0,
-           "steps": len(core.body.step_paths(body)), "spec_range_bytes": spec_bytes,
+           "steps": step_count(body)[0], "spec_range_bytes": spec_bytes,
            "ratio": round(size / spec_bytes, 2) if spec_bytes else 0.0}
   found["warnings"] = [f"{key} {found[key]:,} > {text}" for key, (limit, text) in WARN.items() if found[key] > limit]
   scope = [p for p, _ in handoff.plan.units[uid].scope]
@@ -253,9 +260,9 @@ def unit_over_limits(uid: str, body: str, handoff: graph.Handoff) -> list:
   files = len(handoff.plan.units[uid].scope)
   if files > limits["max_files"]:
     problems.append(f"units-limit: {uid}: units.max_files {limits['max_files']} is exceeded: {files} Scope paths")
-  steps = len(core.body.step_paths(body))
+  steps, noun = step_count(body)
   if steps > limits["max_steps"]:
-    problems.append(f"units-limit: {uid}: units.max_steps {limits['max_steps']} is exceeded: {steps} Steps")
+    problems.append(f"units-limit: {uid}: units.max_steps {limits['max_steps']} is exceeded: {steps} {noun}")
   return problems
 
 
