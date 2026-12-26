@@ -1,0 +1,90 @@
+# Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
+# Added by SuperEGM (gsVAM), 2026: U126's tests: the builder's board wiring, the `superegm-messages` script, its allow-list entry, the orders' `{{messages}}`, the prompt's `# Message board`, the settings file's two hooks, the probe's `board hooks:` line and the platform fact (1.3.1 design sections 6.2 and 6.3).
+
+"""U126 (1.3.1 design sections 6.2 and 6.3): the builder's board wiring. Fixtures: test_builders' `seed` over units U07
+and U08 (the 1.3.0 unit form), `launch`, and `launch-builder` for U07 with the wrapper's start faked."""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from superegm import launch_builder
+from test_builders import UNIT, launches_of, seed, spawn_fake, no_graphify, which  # noqa: F401  the fixtures a launch runs under
+
+
+class Result:
+  def __init__(self, code, out):
+    self.code, self.out = code, out
+
+
+def seeded(world, monkeypatch):
+  """U07 and U08 seeded and marked by `launch`, the plan's units in `handoff_units.json`: (store, card, hid)."""
+  s, card, hid, _ = seed(world, units=("U07", "U08"))
+  monkeypatch.setenv("SUPEREGM_BUILDER_TOKEN", "ghp_builder")
+  code, out = world.run("launch", "--runcard", card)
+  assert code == 0, out
+  s.path("units").write_text(json.dumps({"handoff_id": hid, "units": {"U07": {}, "U08": {}}}), encoding="utf-8")
+  return s, card, hid
+
+
+def launch_u07(world, s, card, rnd=1):
+  code, out = world.run("launch-builder", "--unit", UNIT, "--round", rnd, "--runcard", card)
+  return Result(code, out)
+
+
+def as_github(world):
+  """origin back at its GitHub URL, as a builder's script finds it (seed points it at a bare clone and stubs
+  `find_remote` in-process, which a script's own process does not see)."""
+  from conftest import REPO
+  from test_builders import git
+  git(["remote", "set-url", "origin", f"https://github.com/{REPO}.git"], world.repo)
+
+
+def board_of(s, hid):
+  from superegm import messages
+  return messages.valid_posts(s, hid)
+
+
+def cursors_of(s) -> dict:
+  return {p.name: p.read_text(encoding="utf-8") for p in sorted(s.path("launches", "x").parent.glob("*_messages.json"))}
+
+
+def run_script(script: Path, argv: list, cwd: Path, stdin: str = "{}") -> Result:
+  """The script run as a builder runs it, from `cwd`, with no SUPEREGM_REPO of the caller's."""
+  env = {k: v for k, v in os.environ.items() if k != "SUPEREGM_REPO"}
+  done = subprocess.run([str(script), *argv], cwd=str(cwd), env=env, input=stdin, capture_output=True, text=True, timeout=120)
+  return Result(done.returncode, done.stdout + done.stderr)
+
+
+@pytest.mark.parametrize("argv, accepted", [
+    (["post", "<file>"], True), (["post", "--closing", "<file>"], True),
+    (["read", "--new"], True), (["read", "--hook", "post-tool"], True), (["read", "--hook", "stop"], True),
+    ([], False), (["read"], False), (["post"], False), (["post", "--closing"], False), (["post", "<file>", "<file>"], False),
+    (["post", "--unit", "U08", "<file>"], False), (["post", "--handoff", "other", "<file>"], False),
+    (["read", "--new", "--round", "2"], False), (["read", "--hook", "pre-tool"], False), (["read", "--hook"], False),
+])
+def test_messages_script_accepts_exactly_four_forms(world, monkeypatch, spawn_fake, tmp_path, argv, accepted):
+  # after launch-builder for U07 round 1 of handoff H: script and precheck, <bin>/superegm-messages and <bin>/superegm-precheck; result: script run with `argv` from a directory outside the repository, `<file>` a file holding "from the script"; board_before, board_after: the handoff's valid posts around it; cursors_before, cursors_after: every launch's cursor
+  s, card, hid = seeded(world, monkeypatch)
+  assert launch_u07(world, s, card).code == 0
+  as_github(world)
+  bin_dir = s.path("launches", f"{UNIT}_r1_bin")
+  script, precheck = bin_dir / "superegm-messages", bin_dir / "superegm-precheck"
+  elsewhere = tmp_path / "elsewhere"
+  elsewhere.mkdir()
+  post_file = elsewhere / "post.txt"
+  post_file.write_text("from the script", encoding="utf-8")
+  board_before, cursors_before = board_of(s, hid), cursors_of(s)
+  result = run_script(script, [str(post_file) if a == "<file>" else a for a in argv], elsewhere)
+  board_after, cursors_after = board_of(s, hid), cursors_of(s)
+  assert script.parent == precheck.parent and script.stat().st_mode & 0o777 == 0o700
+  if not accepted:
+    assert result.code != 0 and board_after == board_before and cursors_after == cursors_before
+  elif argv[0] == "post":
+    assert result.code == 0 and {k: board_after[-1][k] for k in ("unit", "round", "closing", "text")} == {
+        "unit": "U07", "round": 1, "closing": "--closing" in argv, "text": "from the script"}, result.out
+  else:
+    assert result.code == 0, result.out
