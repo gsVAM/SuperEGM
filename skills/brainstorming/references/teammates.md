@@ -1,4 +1,4 @@
-<!-- Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0. Added by SuperEGM (gsVAM), 2026: the team brainstorm's four briefs and their message form (spec section 6, amendment 13, U34). -->
+<!-- Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0. Added by SuperEGM (gsVAM), 2026: the team brainstorm's four briefs and their message form (spec section 6, amendment 13, U34); the skeptic's lenses are The Algorithm's five steps (1.3.1 design section 8, U130). -->
 
 # The Team Brainstorm's Briefs
 
@@ -78,8 +78,8 @@ and the scaling and cost limits of the persona's brainstorm mode. Where the note
 
 ## Skeptic
 
-The skeptic is the zoom-out persona's brainstorm mode turned forward. Lenses: the failure modes of building this at all,
-what the owner will regret in six months, and the cheapest alternative that gets most of the value (an existing tool, a smaller change, or nothing).
+The skeptic is the zoom-out persona's brainstorm mode turned forward. Lenses: the five steps of The Algorithm, in order (question every requirement, delete, simplify, accelerate, automate last),
+beside the failure modes of building this at all, what the owner will regret in six months, and the cheapest alternative that gets most of the value (an existing tool, a smaller change, or nothing).
 Its approach is that alternative, argued; its questions are the ones whose answers would kill or shrink the build.
 
 ## Advocate
