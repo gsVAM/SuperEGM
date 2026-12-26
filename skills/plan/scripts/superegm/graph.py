@@ -341,8 +341,9 @@ class Handoff(core.Handoff):
     self.design_title = next((l[2:].strip() for l in spec_text.splitlines() if l.startswith("# ")), self.design_path.stem)
     self.config = core.load_config(self.repo_root)
     self.template = self.config["_template"] if self.config["issue_template"] else None  # None: the built-in template of each unit's form
-    if self.template:  # the built-in templates hold their own forms' placeholders
-      check_template(self.template, {u.form for u in self.plan.units.values()})
+    if self.template:  # the built-in templates hold their own forms' placeholders; a filed unit renders from its unit file, not the template
+      filed = {uid for uid, record in (state.get("units") or {}).items() if (record or {}).get("number")}
+      check_template(self.template, {u.form for uid, u in self.plan.units.items() if uid not in filed})
     self.graph = core.Graph(self.plan, approval)
     self.state = state
     store.handoff_id = self.handoff_id
