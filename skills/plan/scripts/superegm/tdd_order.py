@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: the tdd-order check of spec section 11.
+# Added by SuperEGM (gsVAM), 2026: the tdd-order check of spec section 11; U121's skip of a 1.3.1 body (1.3.1 design section 3.2).
 
 """superegm tdd-order: for each Step a `test(S<n>)` commit touching its test path precedes a `feat(S<n>)`
 commit touching its implementation path, and every `test(S<n>)` commit touches only test files: the test paths the
@@ -48,7 +48,10 @@ def commits_of(worktree, merge_base: str) -> list:
 
 
 def check(body: str, commits: list) -> list:
-  """The failures, in Step order then the test-paths-only rule; [] when the order holds."""
+  """The failures, in Step order then the test-paths-only rule; [] when the order holds, and for a 1.3.1 body,
+  which is skipped whole: its branch may use any commit subjects (spec section 3.2)."""
+  if body_mod.form(body) == "1.3.1":
+    return []
   failures, steps = [], body_mod.step_paths(body)
   test_paths = {test_path for _, test_path, _ in steps if test_path}  # colocated tests (`src/x.spec.ts`) count: the Steps decide, not a `tests/` prefix
   for n, test_path, impl_path in steps:
