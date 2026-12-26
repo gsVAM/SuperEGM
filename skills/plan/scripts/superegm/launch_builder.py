@@ -642,7 +642,8 @@ def allowed_tools(configured, branch, body_text, gh, merge=False, bin=None):
   D1 (a)); a bare `Skill` and unrestricted Bash are refused; `Agent` passes, the owner's opt-in (amendment 15, U27).
   `merge`: the launch carries merge orders (spec section 6.1), and on it alone `Bash(git merge:*)` is admitted.
   `bin`: the launch's bin directory; given, `Bash(<bin>/superegm-push:*)`, the one push entry (1.3 design section 3.7,
-  U108), then `Bash(<bin>/superegm-precheck:*)` and `Bash(git reset --hard:*)`, the reset to the best checkpoint, are
+  U108), then `Bash(<bin>/superegm-precheck:*)`, `Bash(<bin>/superegm-messages:*)` (the board's script, 1.3.1 design
+  section 6.3, U126) and `Bash(git reset --hard:*)`, the reset to the best checkpoint, are
   admitted (spec 1.2.1 section 6.3); with no `bin` the list carries no push at all. `branch` names no entry since U108:
   the push script carries it."""
   for entry in ("Skill", "Bash", "Bash(*)"):
@@ -658,7 +659,8 @@ def allowed_tools(configured, branch, body_text, gh, merge=False, bin=None):
   if merge and "Bash(git merge:*)" not in tools:
     tools.append("Bash(git merge:*)")
   if bin is not None:
-    tools += [rule for rule in (f"Bash({bin}/superegm-precheck:*)", "Bash(git reset --hard:*)") if rule not in tools]
+    tools += [rule for rule in (f"Bash({bin}/superegm-precheck:*)", f"Bash({bin}/superegm-messages:*)", "Bash(git reset --hard:*)")
+              if rule not in tools]
   return tools
 
 
