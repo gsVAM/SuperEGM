@@ -1,5 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U34's tests: the team brainstorm (the brainstorm.team key, the cartographer, the teammates' briefs, the skill's team mode and the platform's agent-teams facts).
+# Modified by SuperEGM (gsVAM), 2026: U130's tests: zoom-out applies The Algorithm (1.3.1 design section 8): the standard, the persona's two modes and the Skeptic's lenses.
 
 """U34: the team brainstorm."""
 
@@ -158,3 +159,70 @@ ROUND_4 = [("skills/brainstorming/SKILL.md", n) for n in (
 @pytest.mark.parametrize("path, needle", ROUND_4)
 def test_round_4_review_prose(path, needle):
   assert needle in (ROOT / path).read_text(encoding="utf-8"), needle
+
+
+NAMES = ("Question every requirement", "Delete", "Simplify", "Accelerate", "Automate last")  # The Algorithm, in order (spec §8)
+STANDARD = ROOT / "resources/document_standards/zoom-out-standard.md"
+PERSONA = ROOT / "agents/zoom-out.md"
+
+
+@pytest.mark.parametrize("step, needles", [
+    ("Question every requirement", ("the owner's words", "an earlier version had it", "Project Alignment", "Symptom vs. Root Cause")),
+    ("Delete", ("Codebase Reuse", "this already exists, so delete the new one")),
+    ("Simplify", ("YAGNI", "Premature Optimization", "Minimalist Data Flow", "Architectural Dead-Ends", "Workarounds vs. Structural Fixes",
+                  "Right Placement", "Pattern Consistency", "Platform Standards", "Anti-Patterns")),
+    ("Accelerate", ("waits, round trips and serial gates",)),
+    ("Automate last", ("steps 1 to 4",)),
+])
+def test_the_standard_applies_the_five_steps_in_order(step, needles):
+  # step 0 (the context check) and the altitude ground rule come first, then the five steps in order; a step's part runs from its name to the next step's name, the last to the end of the file
+  text = STANDARD.read_text(encoding="utf-8")
+  starts = [text.index(n) for n in NAMES]
+  assert starts == sorted(starts)
+  assert text.index("## 0. Context Sufficiency") < starts[0] and text.index("Premature Detail") < starts[0]
+  assert "A later step's finding about something an earlier step would delete is not reported" in text
+  i = NAMES.index(step)
+  part = text[starts[i]:(starts + [len(text)])[i + 1]]
+  assert all(n in part for n in needles), [n for n in needles if n not in part]
+
+
+@pytest.mark.parametrize("step, needles", [
+    ("Question every requirement", ("Confirm Root Problem Focus",)),
+    ("Delete", ("Verify Reuse with Code Search",)),
+    ("Simplify", ("YAGNI",)),
+    ("Accelerate", ("round trips",)),
+    ("Automate last", ("steps 1 to 4",)),
+])
+def test_the_persona_review_mode_applies_the_five_steps_in_order(step, needles):
+  # review: from `### IF Mode: REVIEW` to `# Output Format`; it points at the standard, opens with the context check and the altitude ground rule, then runs the five steps in order
+  persona = PERSONA.read_text(encoding="utf-8")
+  review = persona.split("### IF Mode: REVIEW", 1)[1].split("# Output Format", 1)[0]
+  starts = [review.index(n) for n in NAMES]
+  assert starts == sorted(starts)
+  assert review.index("Context Sufficiency") < starts[0] and review.index("Premature Detail") < starts[0]
+  assert "`resources/document_standards/zoom-out-standard.md`" in review
+  assert "A later step's finding about something an earlier step would delete is not reported" in review
+  i = NAMES.index(step)
+  part = review[starts[i]:(starts + [len(review)])[i + 1]]
+  assert all(n in part for n in needles), [n for n in needles if n not in part]
+
+
+def test_the_persona_brainstorm_mode_keeps_its_steps_and_weighs_by_the_five():
+  # brainstorm: from `### IF Mode: BRAINSTORM` to `### IF Mode: REVIEW`; persona: the whole file. Its three steps stand word for word (teammates.md quotes step 2), one line weighs the concept by the five steps, and the line naming the `proportion` seat says they do not apply there
+  persona = PERSONA.read_text(encoding="utf-8")
+  brainstorm = persona.split("### IF Mode: BRAINSTORM", 1)[1].split("### IF Mode: REVIEW", 1)[0]
+  for line in ("1. **YAGNI Assessment**: Does this feature actually need to exist right now?",
+               "2. **Codebase Reuse**: Perform codebase searches to identify existing components that could fulfill the feature's intent.",
+               "3. Report complexity risks and reuse opportunities back to the orchestrator."):
+    assert line in brainstorm, line
+  assert "the five steps" in brainstorm
+  assert any("`proportion`" in line and "do not apply" in line for line in persona.splitlines())
+
+
+def test_the_skeptic_takes_the_five_steps_as_its_lenses():
+  # skeptic: teammates.md's `## Skeptic` section, lower-cased; the five steps are its lenses, in order, beside its pinned phrases
+  skeptic = TEAMMATES.read_text(encoding="utf-8").split("## Skeptic", 1)[1].split("## Advocate", 1)[0].lower()
+  starts = [skeptic.index(n.lower()) for n in NAMES]
+  assert starts == sorted(starts)
+  assert all(p in skeptic for p in ("failure modes", "what the owner will regret", "the cheapest alternative"))
+
