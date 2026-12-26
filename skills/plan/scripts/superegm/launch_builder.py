@@ -167,6 +167,7 @@ def prepare(args, card):
   ignored = []  # the comments and review bodies an author rule leaves out, journaled once the prompt is written (U108)
   audit = AUDIT_LINE.format(owner=record["launched"].get("by", "unknown"),  # a pre-upgrade mark records no login
                             runcard=args.runcard, unit=unit, handoff=st.handoff_id)
+  amendments = amendments_for(st, unit, issue_body)  # read before the worktree, as before the board's move (U126 review)
   # the builder's `# Repository instructions`, the handoff's frozen files, rendered once per card and placed last (U37)
   manifest, section = instructions.render_stored(st, "builder", "local", card=args.runcard, handoff_id=st.handoff_id)
   worktree = add_worktree(handoff.repo_root, st, unit, rnd, branch, pr)
@@ -212,7 +213,7 @@ def prepare(args, card):
                                                            merge=merge is not None, attempts=attempts, push=str(bin_dir / "superegm-push"),
                                                            messages=str(bin_dir / "superegm-messages")), orient_text, comments, reviews, pr, builder, audit, pr_block,
                      spec_range=range_text, owners=config.get("owners") or [], foreman=foreman_data,
-                     amendments=amendments_for(st, unit, issue_body), corrections=corrections, ignored=ignored, board=board)
+                     amendments=amendments, corrections=corrections, ignored=ignored, board=board)
   if merge:
     text = text.rstrip("\n") + "\n\n---\n\n" + merge_brief(merge, base_commit, conflicts)
   if section:
