@@ -78,7 +78,10 @@ def run(args):
     except Exception:  # noqa: BLE001
       return 0
   st = find_store(args)
-  return post(st, args) if args.action == "post" else read(st, args)
+  try:  # a board or cursor the file system refuses is one refused line, never a traceback
+    return post(st, args) if args.action == "post" else read(st, args)
+  except OSError as error:
+    raise core.HandoffError(f"messages: {error.filename or st.handoff_id}: {error.strerror or error}") from error
 
 
 def hook(args) -> int:
