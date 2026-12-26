@@ -101,8 +101,8 @@ def unit_headings(lines: list, i: int) -> list:
         fence = None
     elif mark:
       fence = mark.group(1)
-    elif line.rstrip() in FORM_HEADINGS:
-      found.append((line.rstrip(), j))
+    elif line.strip() in FORM_HEADINGS:  # `_heading`'s reading: leading whitespace allowed, as in 1.3
+      found.append((line.strip(), j))
   return found
 
 
