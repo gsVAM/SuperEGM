@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: the launch-builder subcommand (spec section 11); the prompt's # Orient section from orient (spec section 9.3); the PR block read from the launch's ref and the profile's hooks check (U14); the per-launch bin directory and the launched environment (U15); the prompt keeps rulings and decisions from `config.owners` alone (U22); every `&&`/`;` segment's first word in the allow-list and hook-free git calls (U25); the launch started detached and recorded `running`, the boot-id proof in the terminal check (U24); the builder's plugins and MCP servers passed per launch, the amendment-7 profile refusals and the session id (U27); `--effort` with the session effort level unset, and the requested pair recorded (U28); the watchdog's TERM trap (U31); the idempotent re-run, the builder key as its CONFIG_DEFAULTS and the spec range through `spec_blob` (U32); `builder.tiers` and the launch's model and effort by the unit's tier (U33); the builder's `# Repository instructions` section last in the prompt and the launch entry's `instructions` (U37); a direct revision of a unit whose recorded pull request is merged refused (U55); `builder_flags`, the one source of the launch's and the probe's flags (U60); the merge orders, `merge` and `Bash(git merge:*)` on a launch whose saved pull request reads `CONFLICTING`, its freshly pinned base and its `git merge-tree` brief (U62); a fix round resuming the previous launch's session, `resumed_from` or `fresh` and `profile_dir` on the entry, and the stale-paths line (U63); the `superegm-precheck` script on every launch, its allow rules and `{{precheck}}`, the whitespace refusal on every launch, `builder.precheck_attempts` and the launch's issue-comment snapshot (U67); a unit with `builder.escalate_after` failing head rounds launching on the `difficult` tier's pair, `escalated` on the entry (U68); `# Spec corrections`, reason `respec` and the record's `respecs` (U86); `builder.stall_minutes` defaults to 60 (U100, 1.3 design section 3.3); an unreadable respec file refused with its path and a unit a `replan:` mark holds refused (U106, 1.3 design section 3.8); the `superegm-push` script on every launch, the allow-list's one push entry (no git, runner, shell or assignment rule that `reaches_push` kept) and the orders' `{{allowed}}` and `{{push}}`, the per-form author rules and their journal lines, the `**Note:**` form and `# Owner notes`, an edited issue comment left out and a consumed one edited before its record shown as its record, `managed_hooks` and each launch's record of them (U108, 1.3 design section 3.7).
+# Added by SuperEGM (gsVAM), 2026: the launch-builder subcommand (spec section 11); the prompt's # Orient section from orient (spec section 9.3); the PR block read from the launch's ref and the profile's hooks check (U14); the per-launch bin directory and the launched environment (U15); the prompt keeps rulings and decisions from `config.owners` alone (U22); every `&&`/`;` segment's first word in the allow-list and hook-free git calls (U25); the launch started detached and recorded `running`, the boot-id proof in the terminal check (U24); the builder's plugins and MCP servers passed per launch, the amendment-7 profile refusals and the session id (U27); `--effort` with the session effort level unset, and the requested pair recorded (U28); the watchdog's TERM trap (U31); the idempotent re-run, the builder key as its CONFIG_DEFAULTS and the spec range through `spec_blob` (U32); `builder.tiers` and the launch's model and effort by the unit's tier (U33); the builder's `# Repository instructions` section last in the prompt and the launch entry's `instructions` (U37); a direct revision of a unit whose recorded pull request is merged refused (U55); `builder_flags`, the one source of the launch's and the probe's flags (U60); the merge orders, `merge` and `Bash(git merge:*)` on a launch whose saved pull request reads `CONFLICTING`, its freshly pinned base and its `git merge-tree` brief (U62); a fix round resuming the previous launch's session, `resumed_from` or `fresh` and `profile_dir` on the entry, and the stale-paths line (U63); the `superegm-precheck` script on every launch, its allow rules and `{{precheck}}`, the whitespace refusal on every launch, `builder.precheck_attempts` and the launch's issue-comment snapshot (U67); a unit with `builder.escalate_after` failing head rounds launching on the `difficult` tier's pair, `escalated` on the entry (U68); `# Spec corrections`, reason `respec` and the record's `respecs` (U86); `builder.stall_minutes` defaults to 60 (U100, 1.3 design section 3.3); an unreadable respec file refused with its path and a unit a `replan:` mark holds refused (U106, 1.3 design section 3.8); the `superegm-push` script on every launch, the allow-list's one push entry (no git, runner, shell or assignment rule that `reaches_push` kept) and the orders' `{{allowed}}` and `{{push}}`, the per-form author rules and their journal lines, the `**Note:**` form and `# Owner notes`, an edited issue comment left out and a consumed one edited before its record shown as its record, `managed_hooks` and each launch's record of them (U108, 1.3 design section 3.7); the board's wiring: the `superegm-messages` script beside `superegm-precheck`, its allow-list entry, the orders' `{{messages}}`, the prompt's `# Message board` and the launch's read cursor, and the settings file of the board's two hooks passed by `--settings` (U126, 1.3.1 design sections 6.2 and 6.3).
 
 """superegm launch-builder: a fresh worktree, the prompt file and the command line of one builder launch, started
 detached and recorded `running`."""
@@ -188,6 +188,7 @@ def prepare(args, card):
   for line in ignored:
     core.journal(st, line)
   write_precheck(st, unit, rnd, handoff.repo_root)  # every launch, the machine-account path included (U67)
+  write_messages(st, unit, rnd, handoff.repo_root)  # every launch: the board's four forms, beside the precheck (U126)
   write_push(st, unit, rnd, branch)  # every launch: the one push the allow-list admits (U108)
   # the issue comments this launch fetched, kept for its precheck: a ruling posted after the last round is posted
   # reaches no round's `comments.md` until the next prepare, yet the prompt carries it (U67)
@@ -325,6 +326,34 @@ def write_precheck(store, unit: str, rnd: int, repo_root: Path) -> Path:
   core.atomic_write(script, "#!/bin/sh\n# written by superegm launch-builder: the foreman's worktree checks, before every push\n"
                     f"SUPEREGM_REPO={q(repo_root)}; export SUPEREGM_REPO\n"
                     f'exec {q(sys.executable)} {q(HELPER)} precheck --handoff {q(store.handoff_id)} --unit {q(unit)} "$@"\n')
+  script.chmod(0o700)
+  return script
+
+
+def write_messages(store, unit: str, rnd: int, repo_root: Path) -> Path:
+  """`launches/<unit>_r<n>_bin/superegm-messages` (1.3.1 design section 6.3, U126), written on every launch beside
+  `superegm-precheck`: `superegm messages` through this helper's own python3 and plugin root, with the handoff, the
+  unit, the round and, as SUPEREGM_REPO, the repository root baked in. It accepts exactly `post [--closing] <file>`,
+  `read --new`, `read --hook post-tool` and `read --hook stop`, a `<file>` never starting with `-`, and refuses every
+  other argument list before the helper runs, so a builder cannot post as another unit or handoff, or move another
+  launch's cursor, through it. 0o700."""
+  script = store.path("launches", f"{unit}_r{rnd}_bin", "superegm-messages")
+  q = lambda value: f"'{value}'"  # `prepare` refused a quote in any of these before its first write
+  baked = f"--handoff {q(store.handoff_id)} --unit {q(unit)} --round {int(rnd)}"
+  run = f"exec {q(sys.executable)} {q(HELPER)} messages"
+  core.atomic_write(script, "#!/bin/sh\n# written by superegm launch-builder: this launch's message board, its four forms alone\n"
+                    f"SUPEREGM_REPO={q(repo_root)}; export SUPEREGM_REPO\n"
+                    'if [ "$#" -eq 2 ] && [ "$1" = post ]; then\n'
+                    f'  case "$2" in -*|"") ;; *) {run} post {baked} --file "$2" ;; esac\n'
+                    'elif [ "$#" -eq 3 ] && [ "$1" = post ] && [ "$2" = --closing ]; then\n'
+                    f'  case "$3" in -*|"") ;; *) {run} post {baked} --closing --file "$3" ;; esac\n'
+                    'elif [ "$#" -eq 2 ] && [ "$1" = read ] && [ "$2" = --new ]; then\n'
+                    f"  {run} read {baked} --new\n"
+                    'elif [ "$#" -eq 3 ] && [ "$1" = read ] && [ "$2" = --hook ]; then\n'
+                    f'  case "$3" in post-tool|stop) {run} read {baked} --hook "$3" ;; esac\n'
+                    "fi\n"
+                    'echo "superegm-messages: refused: it accepts only post [--closing] <file>, read --new, '
+                    'read --hook post-tool and read --hook stop" >&2\nexit 2\n')
   script.chmod(0o700)
   return script
 
