@@ -1,0 +1,109 @@
+# Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
+# Added by SuperEGM (gsVAM), 2026: U127's tests (1.3.1 design section 6.4, the archive): `close` posts the handoff's message board on the tracking issue before `closed_at`, in comments of at most `review.COMMENT_LIMIT` bytes, the split recorded in `messages-archive.json` before any is posted, a rerun posting the recorded parts `close`'s own account has not.
+
+"""U127: the archive `close` posts on the tracking issue (1.3.1 design section 6.4)."""
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from conftest import REPO
+from superegm import atomic_write, close, review, store
+
+HID = "sample-design-abc123"
+BOT = "close-bot"  # the account `close` posts as
+AT = "2026-12-26T10:00:00Z"
+THREE = [("U07", 1, False, "one"), ("U08", 1, True, "two\nlines"), ("U09", 2, False, "three")]
+
+
+def put(world, obj, *key):
+  path = store(world.repo).path(*key)
+  if isinstance(obj, str):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(obj, encoding="utf-8")
+  else:
+    atomic_write(path, obj)
+  return path
+
+
+def board_line(unit, rnd, closing, text):
+  return json.dumps({"at": AT, "unit": unit, "round": rnd, "closing": closing, "text": text}) + "\n"
+
+
+def arrange(world, rows=None, units=("U07", "U08", "U09")):
+  """A handoff on tracking issue #400 whose U07 landed, U08 and U09 not, its board `rows` (None: no board file), and a fake
+  GitHub that serves `close`'s reads, `gh issue comment` (comments of the account BOT, in `world.gh.comments[400]`) and
+  the account lookup. Returns the list of comment attempts."""
+  put(world, {"handoff_id": HID, "design": {"path": str(world.spec.resolve())}, "tracking": {"number": 400},
+              "units": {"U07": {"number": 410}, "U08": {"number": 412}, "U09": {"number": 415}},
+              "status": {"units": {"U07": {"landed": True}, "U08": {"landed": False}, "U09": {"landed": False}}}}, "state")
+  put(world, {"units": {u: {} for u in units}}, "units")
+  if rows is not None:
+    put(world, "".join(board_line(*row) for row in rows), "messages")
+  for number in (400, 410, 412, 415):
+    world.gh.issues[number] = {"number": number, "state": "closed" if number == 410 else "open", "labels": []}
+  attempts = []
+
+  def issue(args, cwd, token=None):
+    if args[1] != "comment":
+      return world.gh.do_issue(args)
+    assert args[2] == "400" and args[3:5] == ["-R", REPO], args
+    attempts.append(args)
+    if world.fail_comment == len(attempts):
+      return 1, "", "gh: Validation Failed (HTTP 422)"
+    body = Path(args[args.index("--body-file") + 1]).read_text(encoding="utf-8")
+    comments = world.gh.comments.setdefault(400, [])
+    comments.append({"id": 9000 + len(comments), "user": {"login": BOT}, "body": body})
+    return world.gh.ok(text=f"https://github.com/{REPO}/issues/400#issuecomment-{comments[-1]['id']}\n")
+
+  def api(args, cwd, token=None):
+    return world.gh.ok(text=f"{BOT}\n") if world.gh.endpoint_of(args) == "user" else world.gh.do_api(args)
+  world.fail_comment = None
+  world.gh.extend("issue", issue)
+  world.gh.extend("api", api)
+  return attempts
+
+
+def bodies(world):
+  """The bodies on #400 by `close`'s own account, in posting order."""
+  return [c["body"] for c in world.gh.comments.get(400, []) if c["user"]["login"] == BOT]
+
+
+def archive_of(world):
+  return store(world.repo).path("messages_archive")
+
+
+@pytest.mark.parametrize("case", ["board", "empty board", "no messages.jsonl", "redesign refusal"])
+def test_close_posts_the_board_on_the_tracking_issue(world, case):
+  rows = None if case == "no messages.jsonl" else [] if case == "empty board" else THREE
+  attempts = arrange(world, rows)
+  if case == "redesign refusal":
+    put(world, {"dispatch_id": None, "rounds": [], "decisions": [], "rulings": [],
+                "stopped": {"by": "owner", "reason": "redesign — why", "at": "t", "brief": "/b.md"}}, "foreman", "U07")
+    world.gh.issues[410]["state"] = "open"
+  assert close.WRITES == frozenset({"state", "handoffs", "messages_archive"})
+  code, out = world.run("close", "--runcard", world.card("integrate"))
+  posted = bodies(world)
+  state = json.loads(store(world.repo).path("state").read_text(encoding="utf-8"))
+  archive = archive_of(world)
+  assert len(attempts) == len(posted)
+  if case == "no messages.jsonl":
+    assert code == 0 and posted == [] and out.strip() == f"closed {HID}; unlanded: U08, U09"
+    assert not any(call[:2] == ["api", "user"] or call[:2] == ["issue", "comment"] for call in world.gh.calls)
+    return
+  if case == "empty board":  # recorded with no parts, so `messages post` refuses from here on
+    assert code == 0 and posted == [] and state["closed_at"] and archive.is_file()
+    assert json.loads(archive.read_text(encoding="utf-8"))["parts"] == []
+    return
+  if case == "redesign refusal":
+    assert code == 1 and posted == [] and "closed_at" not in state and not archive.exists()
+    return
+  assert code == 0 and len(posted) == 1 and state["closed_at"] and archive.is_file()
+  lines = posted[0].splitlines()
+  assert lines[0] == "<!-- superegm:messages-archive 1/1 -->" and lines[1] == "**Message board** (3 posts, part 1 of 1)"
+  fenced = posted[0].split("```", 1)[1].rsplit("```", 1)[0]
+  assert all(t in fenced for t in ("one", "two", "lines", "three", "U07 r1", "U08 r1", "U09 r2"))
+  tracking_issue_state = world.gh.issues[400]["state"]
+  assert tracking_issue_state == "open"
