@@ -132,6 +132,11 @@ def scanned(world, units):
     ([B1], True, "tests/unit", True),                                                     # a directory names no test file
     ([B1], True, None, True),                                                             # no test file in Scope
     (["- none: a prose-only unit"], False, None, False),
+    (["- B1: (§3.2)"], True, "tests/test_u02.py", True),                                  # neither a situation nor an outcome
+    (["- B1: returns 0 (§3.2)"], True, "tests/test_u02.py", True),                        # no ` — ` between situation and outcome
+    (["- B1: see (§3.2) for details — returns 0"], True, "tests/test_u02.py", True),      # the citation does not end the line
+    ([B1, "  - B2: a negative input — exits 1 (§3.2)"], True, "tests/test_u02.py", True),  # an indented line, which body.behaviours skips
+    (["- B1 an empty input — returns 0 (§3.2)"], True, "tests/test_u02.py", True),        # every line malformed: the body reads 1.3.0, the unit is 1.3.1
 ])
 def test_scan_behaviour_rule(world, lines, run_item, test_scope, refused):
     # U02 a 1.3.1 unit with these Behaviours lines, a DoD `Run` item or only `CI green on the head`, and `test_scope` (modify) in its Scope or none;
