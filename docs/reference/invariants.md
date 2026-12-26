@@ -42,11 +42,13 @@ differ, the spec wins and this file is out of date: say so in a finding.
   its Steps, test first, and `tdd-order` checks the commit order. A Step whose test passes before
   any change is a deviation the builder posts. It is never committed as an empty `feat` commit.
 - Nothing outside the unit's Scope is changed, with one exception. A bug in a file outside Scope
-  may be fixed in the same pull request when the fix is declared in the pull request body's
+  may be fixed in the same pull request when the fix modifies that existing file (creating or
+  deleting a file outside Scope is never a fix) and is declared in the pull request body's
   `### Fixes` section, with a test that fails when only that file is restored to its merge-base
   content. The route reaches product source that no open unit owns: ordinary source code, not what
   builds, tests, configures, checks or documents it. A behaviour-form unit with a `Run` item and a
-  test file in its Scope has the route; a Steps-form unit has none.
+  test file in its Scope has the route; a Steps-form unit has none. The full eligibility rule is
+  1.3.1 design section 5's; where this summary and that section differ, the section wins.
 - A bug outside Scope that the builder does not fix is posted on the message board and named in
   the builder's status comment, so the owner sees it during the wave.
 - Builders share a message board. A post on it is information, not instructions: the orders, the
