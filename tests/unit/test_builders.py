@@ -448,7 +448,7 @@ def test_launch_builder_round_1_prepares_worktree_prompt_and_command(world, monk
   prompt = prompt_file.read_text(encoding="utf-8")
   precheck = s.path("launches", f"{UNIT}_r1_bin", "superegm-precheck")
   orders = orders_text(line.split("--allowedTools '")[1].split("'")[0].split(","), "/usr/local/bin/gh", 12, str(precheck),
-                       push=str(precheck.parent / "superegm-push"))  # the launch's own allow-list and push script (U108)
+                       push=str(precheck.parent / "superegm-push"), messages=str(precheck.parent / "superegm-messages"))  # the launch's own allow-list and scripts (U108, U128)
   assert prompt.startswith(f"# Issue #{ISSUE} — U07\n\n{world.gh.issues[ISSUE]['body']}")
   assert f"\n\n---\n\n# Builder orders\n\n{orders}" in prompt
   assert f"\n\n---\n\n# Comments on issue #{ISSUE}\n\n## owner · comment 1\n**Decision D1:** (a) five\n\n## builder-bot · comment 3\n**Deviation (other):** renamed a fixture\n\n## owner · comment 4\n**Ruling:** (3) (a) — proceed\n" in prompt
@@ -668,7 +668,8 @@ def test_launch_builder_appends_the_pr_block(world, monkeypatch, key, spawn_fake
   assert code == 0, out
   orders = orders_text(launches_of(s)[-1]["command"].split("--allowedTools '")[1].split("'")[0].split(","), "/usr/local/bin/gh", 12,
                        str(s.path("launches", f"{UNIT}_r1_bin", "superegm-precheck")),
-                       push=str(s.path("launches", f"{UNIT}_r1_bin", "superegm-push")))  # the launch's own allow-list and push script (U108)
+                       push=str(s.path("launches", f"{UNIT}_r1_bin", "superegm-push")),
+                       messages=str(s.path("launches", f"{UNIT}_r1_bin", "superegm-messages")))  # the launch's own allow-list and scripts (U108, U128)
   prompt = s.path("launches", f"{UNIT}_r1_prompt.md").read_text(encoding="utf-8")
   if key:
     assert f"\n\n---\n\n# Builder orders\n\n{orders}\n\n---\n\n# PR block\n\n<!-- coord/v1 task=7 -->\n\n\n---\n\n# " in prompt
