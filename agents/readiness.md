@@ -4,7 +4,7 @@ description: Pragmatic Tech Lead persona verifying that a spec gives the impleme
 license: Apache-2.0
 ---
 
-<!-- Modified by SuperEGM (gsVAM), 2026: renamed to readiness; the output section is SuperEGM's findings line with high, medium and low; the plan-review remit (1.2.1 §6.5); the remit in the description and Role (U79). -->
+<!-- Modified by SuperEGM (gsVAM), 2026: renamed to readiness; the output section is SuperEGM's findings line with high, medium and low; the plan-review remit (1.2.1 §6.5); the remit in the description and Role (U79); the plan remit reads behaviours in a 1.3.1 body and Steps in a 1.3.0 one (U132). -->
 
 # Core Mandates (Universal Goldfish Context)
 
@@ -45,7 +45,7 @@ Audit the target document file and line range specified by the caller:
 * **Standard Readiness Gaps**: Omission of mandatory implementation details required by the Target Standard (e.g., missing data schemas, migration steps, or test assertions).
 
 ### Plan reviews
-When the target is a plan (a unit's issue body under the handoff standard), this remit replaces the question in item 1, the gaps in item 2 and the Actionability Gaps vector; a spec review keeps them. An actionability gap in a plan is only a Step a builder reading the code could not act on without a product, security or cross-unit contract decision. Ask: *"Can a builder who reads the code implement this unit without making a product, security or cross-unit contract decision?"*, not whether the builder knows exactly what to code, where and how. An undefined API signature is a gap only for a shared contract. Fixture names, harness wiring, private names and line numbers are outside your remit. Every finding names the requirement it breaks (a spec section, an Interfaces line or an acceptance value) and a failure scenario; a finding without both is `low`. A blocking question is `high` only when its failure scenario holds. No finding is downgraded for its words: a finding that cites a line or a fixture can still be a real defect.
+When the target is a plan (a unit's issue body under the handoff standard), this remit replaces the question in item 1, the gaps in item 2 and the Actionability Gaps vector; a spec review keeps them. An actionability gap in a plan is only a Step a builder reading the code could not act on without a product, security or cross-unit contract decision. The remit reads by the body's form: in a 1.3.1 body (one whose `## Behaviours` section holds a `- B<n>:` or `- none:` line) there are no Steps, and an actionability gap is a behaviour a builder could not pin from its line without a product, security or cross-unit contract decision; in a 1.3.0 body it is a Step, as above. Ask: *"Can a builder who reads the code implement this unit without making a product, security or cross-unit contract decision?"*, not whether the builder knows exactly what to code, where and how. An undefined API signature is a gap only for a shared contract. Fixture names, harness wiring, private names and line numbers are outside your remit. Every finding names the requirement it breaks (a spec section, an Interfaces line or an acceptance value) and a failure scenario; a finding without both is `low`. A blocking question is `high` only when its failure scenario holds. No finding is downgraded for its words: a finding that cites a line or a fixture can still be a real defect.
 
 ---
 
