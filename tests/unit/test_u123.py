@@ -127,13 +127,16 @@ def on_path(tmp_path, monkeypatch):
 
 
 def gate_world(world, tmp_path, monkeypatch, map_text, *, behaviours=("B1", "B2"), dod=(NEW_DOD,), head=None,
-               base=None, scope=SCOPE, max_steps=16, body=None, pr_body=None, **kw):
-    """The round prepared on U01's head (test_foreman's `prepared`), the PR body mapping `map_text`."""
+               base=None, scope=SCOPE, max_steps=16, body=None, pr_body=None, before=None, **kw):
+    """The round prepared on U01's head (test_foreman's `prepared`), the PR body mapping `map_text`; `before`, when
+    given, runs once the body, Scope and config are in place and before the round is prepared."""
     on_path(tmp_path, monkeypatch)
     monkeypatch.setattr(test_foreman, "BODY", body if body is not None else body_131(behaviours, dod))
     monkeypatch.setattr(test_foreman, "SECTION", section_with(scope))
     units = {**core.DEFAULT_CONFIG["units"], "max_steps": max_steps}
     monkeypatch.setattr(test_foreman, "set_config", lambda w, **c: set_config(w, **c, units=units))
+    if before is not None:
+        before()
     head_files = {k: v for k, v in {**HEAD_FILES, **(head or {})}.items()}
     return prepared(world, tmp_path, monkeypatch, commits=[("feat: the unit", head_files)],
                     base_files={**BASE_FILES, **(base or {})},
@@ -338,3 +341,61 @@ def test_precheck_runs_the_behaviour_gate_as_collect_does(world, tmp_path, monke
     assert (first_exit, printed in first_out) == (code, True)
     assert first_claims == collect_claims
     assert not any(Path(location).exists() for location in first_locations_after_second_precheck)
+
+
+KEPT = "pytest tests/unit/test_old.py::test_kept -q"
+
+
+def ruled_round_2(world, tmp_path, monkeypatch, round_1, ruling, round_2_map, behaviours):
+    """Round 1 posted on U01 with foreman-1-1 claiming `round_1`; `ruling` (`owner: <text>`, an issue comment the
+    round-2 launch fetched, or `judges:p-1 recorded: <text>`, the foreman file's record) after it; round 2 prepared on
+    the head, its PR body mapping `round_2_map`."""
+    who, _, text = ruling.partition(": ")
+    location = "behaviour/B1-base.txt" if "(pytest " in round_1 else round_1.split()[1]
+    kw = dict(rounds=[test_foreman.POSTED_R1], launches=test_foreman.TWO_LAUNCHES)
+    if who == "owner":
+        kw["comments"] = {2: [test_foreman.c(13, "owner", f"**Ruling:** {text}")]}
+    else:
+        kw.update(decisions=[{"id": "q1", "point": 1, "source": "review r round 1"}],
+                  rulings=[{"decision": "q1", "ruling": text, "by": "judges:p-1", "reason": "r", "posted": "comment 13",
+                            "posted_at": "2026-11-02T13:00:00Z"}])
+
+    def round_1_posted():
+        st0, card0, _ = test_foreman.seed(world, **kw)
+        test_foreman.open_head_review(world, st0, card0, "0" * 40, {
+            "change-review": "", "foreman": f"foreman-1-1 | high | {location} | regression: no | {round_1}\n"})
+    w = gate_world(world, tmp_path, monkeypatch, round_2_map, behaviours=behaviours, before=round_1_posted, **kw)
+    if who == "owner":  # the ruling as round 2's launch fetched it, which precheck reads
+        w.st.path("launches", f"{UNIT}_r2_comments.md").write_text(
+            f"builder: builder-bot\n### issue #2 comment 13 by owner at 2026-11-02T13:00:00Z\n**Ruling:** {text}\n", encoding="utf-8")
+    return w
+
+
+@pytest.mark.parametrize("round_1, ruling, round_2_map, raised", [
+    (f"behaviour: B1 passes on the base ({KEPT})", "owner: foreman-1-1 allowed — kept by design", f"B1: {KEPT}", False),
+    (f"behaviour: B1 passes on the base ({KEPT})", "owner: foreman-1-1 finding overruled — kept", f"B1: {KEPT}", False),
+    (f"behaviour: B1 passes on the base ({KEPT})", "judges:p-1 recorded: foreman-1-1 finding overruled", f"B1: {KEPT}", False),
+    (f"behaviour: B1 passes on the base ({KEPT})", "owner: foreman-1-1 allowed — kept by design", f"B1: {KEPT} -x", True),
+    (f"behaviour: B1 passes on the base ({KEPT})", "owner: foreman-1-1 finding upheld", f"B1: {KEPT}", True),
+    ("behaviour: B2 has no test", "owner: foreman-1-1 finding overruled — B1's test pins it",
+     "B1: pytest tests/unit/test_new.py::test_two -q", False),
+    ("behaviour: B1 holds on the base (mod.count returns 2)", "owner: foreman-1-1 finding overruled — plan error",
+     "B1: holds on the base — mod.count already returns 2 on main", False),
+])
+def test_a_ruled_behaviour_finding_carries_by_id_kind_and_command(world, tmp_path, monkeypatch, round_1, ruling, round_2_map, raised):
+    # U01's body holds B1, and B2 too in the `has no test` row; test_two fails on the base and passes on the head;
+    # round 1 posted foreman-1-1 with claim `round_1`; `ruling` precedes round 2 on the same head, whose PR body maps
+    # `round_2_map`; `round_2_claims` are round 2's open foreman findings, `precheck_claims` the claims
+    # `superegm precheck --unit U01 --pr-body <file>` prints before round 2 on that head and PR body
+    behaviours = ("B1", "B2") if "B2 has no test" in round_1 else ("B1",)
+    w = ruled_round_2(world, tmp_path, monkeypatch, round_1, ruling, round_2_map, behaviours)
+    builder_worktree(world, tmp_path, monkeypatch, w)
+    _, out, _ = precheck(world, w, tmp_path, pr_body_of((NEW_DOD,), round_2_map))
+    precheck_claims = [line.split(" | ", 4)[4] for line in out.splitlines() if FOREMAN_LINE_RE.match(line)]
+    precheck_claims += [line.split(": ", 1)[1] for line in out.splitlines() if line.startswith("expected ")]
+    monkeypatch.chdir(world.repo)
+    collected(world, w, r=2)
+    rnd = json.loads((w.st.path("reviews", w.rid) / "round-2.json").read_text(encoding="utf-8"))
+    round_2_claims = [f["claim"] for f in rnd["reviewers"]["foreman"]["findings"] if f["disposition"] is None]
+    assert any(c.startswith("behaviour: ") for c in round_2_claims) is raised
+    assert any(c.startswith("behaviour: ") for c in precheck_claims) is raised
