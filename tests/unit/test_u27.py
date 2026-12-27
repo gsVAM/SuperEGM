@@ -1,5 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U27; the orders' `{{precheck}}` row and the fourth `orders_text` argument (U67)
+# Modified by SuperEGM (gsVAM), 2026: the delegation line's pin re-pinned to name no Step (U128, 1.3.1 design section 7.1).
 
 """U27 (spec section 11.1): the builder's plugins and MCP servers passed per launch, the amendment-7
 profile refusals, the prose, and the `Agent` rule with the subagent calls read from the transcript."""
@@ -97,9 +98,18 @@ PROSE = [("skills/wave/references/builder_orders.md", n) for n in ("Your skills,
 ABSENT = [("skills/wave/references/builder_orders.md", n) for n in ("You have no skills", "and update the existing pull request's body")]
 PROSE += [("skills/using-superegm/references/claude-code-tools.md", n) for n in ("`Agent` in a builder's allow-list admits the platform's default subagents, each inheriting the session's allow-list, profile and worktree",
           "`--session-id <uuid>` names the session, its transcript `projects/<slug>/<uuid>.jsonl` under the profile")] + [("docs/getting_started.md", "`builder.max_subagent_calls` (12)")] + [
-         ("skills/wave/references/builder_orders.md", n) for n in ("{{subagents}}", "<!-- subagents: You have no subagents: a builder never spawns. -->",
-          "<!-- subagents Agent: You may delegate through the Agent tool, at most {{cap}} calls in this launch: a budget, not a gate; past it you finish your Steps yourself. Delegate a long test run, a wide read or a second opinion on a Step, after the Step's first commit, and keep each call under your config's `builder.stall_minutes`: the watchdog's clock runs on while a subagent works. You, never a subagent, commit and post. -->")] + [
+         ("skills/wave/references/builder_orders.md", n) for n in ("{{subagents}}", "<!-- subagents: You have no subagents: a builder never spawns. -->")] + [
          (p, "from superegm.traces import trace_directory, assert_child_probe") for p in ("tests/integration/test_claude.py", "tests/unit/test_claude_traces.py")]
+
+
+def test_the_delegation_line_names_no_step():
+  # re-pinned (spec §7.1): the `<!-- subagents Agent: -->` line keeps its budget, its stall clock and its commit rule, and names no Step, which a body with
+  # behaviours lacks; line: that line of builder_orders.md
+  text = (ROOT / "skills/wave/references/builder_orders.md").read_text(encoding="utf-8")
+  line = next(l for l in text.splitlines() if l.startswith("<!-- subagents Agent:"))
+  assert line.startswith("<!-- subagents Agent: You may delegate through the Agent tool, at most {{cap}} calls in this launch: a budget, not a gate;")
+  assert "`builder.stall_minutes`" in line and line.endswith("You, never a subagent, commit and post. -->")
+  assert "Step" not in line
 
 
 @pytest.mark.parametrize("path, needle, present", [(p, n, True) for p, n in PROSE] + [(p, n, False) for p, n in ABSENT])
