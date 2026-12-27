@@ -362,6 +362,14 @@ def behaviour_key(claim: str):
   return None
 
 
+def upheld_behaviour_keys(rulings: list, links: dict, prior_behaviour: dict) -> set:
+  """The carry keys of the posted `behaviour:` fids an `upheld` ruling names, on the fid or down a copy's chain
+  (`links`): a `holds on the base` claim with one of them is no longer the builder's contest, the owner having
+  upheld it, so it goes back to the builder as a settled `dod-<n>` fid does (`collect` and `precheck` alike)."""
+  upheld = {f for r in rulings if r.kind == "upheld" for f in links_down(r.subject, links or {})}
+  return {key for fid, key in (prior_behaviour or {}).items() if fid in upheld}
+
+
 def is_pytest(command: str) -> bool:
   """A `pytest` run: a token, in any `&&` segment, is `pytest` or ends in `/pytest` (`python3 -m pytest` counts)."""
   lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
@@ -832,7 +840,7 @@ def collect(args, card):
                                       handoff.state["units"][unit].get("number"), runs=runs, prior_dod=prior_dod, present=present,
                                       delta=delta, prior_delta=prior_delta, texts=texts, config=handoff.config, held=holds,
                                       open_prior=open_of(last), deferred=followup_fids, consumed=consumed_comments(data),
-                                      checked=checked, specs=specs)
+                                      checked=checked, specs=specs, prior_behaviour=settled["behaviour"])
   raised = [line.split(" | ", 1)[0] for line in lines]
   lines, slots, contested = carry(lines, contested, last, prior, contest_of, rulings)
   kept_ids = {fid: slot["id"] for fid, slot in zip(raised, slots) if slot}  # a carried line keeps its earlier id, and so does its contest
@@ -953,7 +961,8 @@ def foreman_findings(round_n: int, ci_verdict: str, body: str, scope: list, work
                      issue_number: int = None, runs: dict = None, prior_dod: dict = None, present: set = None,
                      delta: list = None, prior_delta: dict = None, texts: dict = None, config: dict = None,
                      held: dict = None, open_prior: set = frozenset(), deferred: list = (),
-                     consumed: frozenset = frozenset(), checked: list = None, specs: list = ()) -> tuple:
+                     consumed: frozenset = frozenset(), checked: list = None, specs: list = (),
+                     prior_behaviour: dict = None) -> tuple:
   """The foreman's high findings of spec section 11 in this order, which numbers the `foreman-<r>-<k>` ids: CI,
   the DoD items' fenced-output and `Exists` checks, the `dod-<n>` re-runs, the `test-delta:` entries, scope,
   tdd-order, deviations, the foreman's spec findings, contested, upheld, unreplied external; and `builder_contested[]` for the contested ones.
@@ -1019,8 +1028,9 @@ def foreman_findings(round_n: int, ci_verdict: str, body: str, scope: list, work
                                 config=config, present=present, delta=delta, times=ruling_times(comments, recorded_at or {}),
                                 prior={"dod": prior_dod, "delta": prior_delta, "scope": prior_scope, "tdd": prior_tdd})
   found += checked
-  for i, (_, claim) in enumerate(found, 1):  # a `holds on the base` map line is raised already contested by the builder
-    if (holds := HOLDS_CLAIM_RE.match(claim)):
+  upheld = upheld_behaviour_keys(rulings, links, prior_behaviour)
+  for i, (_, claim) in enumerate(found, 1):  # a `holds on the base` map line is raised already contested by the builder,
+    if (holds := HOLDS_CLAIM_RE.match(claim)) and behaviour_key(claim) not in upheld:  # but never once upheld
       contested.append({"fid": f"foreman-{round_n}-{i}", "reason": holds.group(1)})
   ruled = {int(r.subject) for r in rulings if r.kind == "option" and r.subject.isdigit()}
   for c in comments:  # every `**Deviation**` heading a comment folds; one ruling naming the comment rules them all

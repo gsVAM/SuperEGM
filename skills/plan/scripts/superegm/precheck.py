@@ -97,9 +97,12 @@ def run(args):
   named = [(run_output(re.sub(r"^dod/(\d+)\.txt$", kept, location), claim), claim) for location, claim in found]
   if named == found:  # no finding names a run's output: nothing is left behind
     shutil.rmtree(out_dir, ignore_errors=True)
-  # a `holds on the base` map line is expected: listed, already contested, and not counted as a finding
-  expected = [claim for _, claim in named if collect.HOLDS_CLAIM_RE.match(claim)]
-  found = [(location, claim) for location, claim in named if not collect.HOLDS_CLAIM_RE.match(claim)]
+  # a `holds on the base` map line is expected: listed, already contested, and not counted as a finding, until the
+  # owner upholds it: then it is the builder's to fix, counted as `collect` raises it uncontested
+  upheld = collect.upheld_behaviour_keys(rulings, prior["links"], prior.get("behaviour"))
+  pending = lambda claim: collect.HOLDS_CLAIM_RE.match(claim) and collect.behaviour_key(claim) not in upheld
+  expected = [claim for _, claim in named if pending(claim)]
+  found = [(location, claim) for location, claim in named if not pending(claim)]
   for claim in expected:
     print(f"expected (goes to its ruling, contested): {claim}")
   for i, (location, claim) in enumerate(found, 1):
