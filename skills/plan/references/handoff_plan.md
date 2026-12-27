@@ -174,7 +174,9 @@ refused by `scan`; test or code text pasted into a unit is a transcript, which
 the proportion reviewer refuses.
 
 Self-review before `graph`, with the spec in front of you: every section of
-the spec's range for this unit has a behaviour line or a `none` line; every
+the spec's range for this unit that adds or changes behaviour has a behaviour
+line, a section that only keeps behaviour or changes only prose has none, and a
+unit whose range adds or changes no behaviour has the `none` line; every
 behaviour line carries its input or situation, its expected outcome and its
 spec section; the names and signatures a later unit consumes are the ones an
 earlier unit produces; the body is no longer than the decisions the builder
