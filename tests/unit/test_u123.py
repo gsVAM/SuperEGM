@@ -429,3 +429,22 @@ def test_a_1_3_1_body_exempts_the_test_files_its_scope_names_as_files(world, tmp
              base={Q: "def test_q():\n    assert 1 == 1\n    assert 2 == 2\n"}, head={Q: "def test_q():\n    assert 1 == 1\n"})
     claims = [claim for _, claim in g.found]
     assert any(c.startswith("test-delta: tests/unit/test_q.py:") for c in claims) is raised
+
+
+def test_a_1_3_0_body_runs_no_behaviour_gate(world, tmp_path, monkeypatch):
+    # a 1.3.0 body (Steps, the tdd-order item 1) whose PR body carries `### Behaviours` mapping
+    # `B1: pytest tests/unit/test_old.py::test_kept -q` and `B9: true`; `claims_without_map` the same head's claims
+    # with that section removed from the PR body
+    g = gate(world, tmp_path, monkeypatch, f"B1: {KEPT}\nB9: true", body=body_130())
+    claims = [claim for _, claim in g.found]
+    behaviour_output_files = sorted(g.round_dir.glob("behaviour/**/*"))
+    # the same round collected again on the same head, the PR body without the section
+    path = g.w.st.path("foreman", UNIT)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["rounds"][-1]["phase"] = "prepared"
+    core.atomic_write(path, data)
+    (g.round_dir / "pr_body.md").write_text(pr_body_of((NEW_DOD,)), encoding="utf-8")
+    claims_without_map = [claim for _, claim in collected(world, g.w)[0]]
+    assert not any(c.startswith("behaviour:") for c in claims)
+    assert claims == claims_without_map
+    assert behaviour_output_files == []  # nothing under `r<n>/` but what 1.3 writes
