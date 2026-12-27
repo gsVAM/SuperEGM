@@ -148,48 +148,48 @@ git commit -m "feat: add specific feature"
 ```
 ````
 
-## The SuperEGM Step
+## The SuperEGM Behaviours
 
-In a SuperEGM plan a task is a unit section and a step is one group: a
-`Write` line naming the test and its path, a fence, and an `Implement` line.
-The fence carries the test's signature (its name, and a `@pytest.mark.parametrize` table copied from the spec when it gives several cases),
-one comment line saying the behaviour, and its assertions with the spec's exact values;
-a full test body appears only for an algorithm or data the assertions do not determine.
-It names an exception class or any other name only when the public or shared contract requires it, never a fixture,
-conftest attribute, private helper or monkeypatch target: those and the arrange code are the builder's,
-and a unit's Scope lists the conftest and fixture files its tests may touch (for example `tests/conftest.py`).
-The `Implement` line is one sentence: the file, the behaviour and the values the spec pins, with a signature only
-for a public or shared contract that is not already a Produces line; it never restates what the test asserts.
+In a SuperEGM plan a task is a unit section, and what it asks of its builder is
+its `Behaviours` section: one or more lines
+
+```markdown
+- B<n>: <input or situation> — <expected outcome> (§<spec section>)
+```
+
+numbered from B1 with no gap, or the single line `- none: <reason>` for a unit
+that adds or changes no behaviour (a pure refactor, a move, a change to prose
+only: prose is judged by reviewers, not pinned by new tests).
+A good behaviour has one observable outcome (a return value, an output line, an exit code, a file written or a refusal's text),
+inputs concrete enough that two builders would write tests that agree, and the spec line it comes from.
+A behaviour the unit must preserve is not a behaviour: the existing tests and the test delta guard it.
+A plan writes no test and no implementation: the builder writes both, and an example in a behaviour line is a suggestion that says so.
+A unit with behaviours names, as Scope files, the test files its builder writes its tests in, `(create)` or `(modify)`,
+and the `conftest.py` or fixture files those tests may touch (for example `tests/conftest.py`);
+otherwise its Scope names an existing test file only when the unit changes what that file pins (a re-pin or a removal),
+and the tests that guard behaviour it keeps stay out of Scope, so the test delta still guards them.
 A code cite (`path:line`) is evidence, never a requirement: `scan` refuses one on an Interfaces or Produces line, and warns, without refusing, when a body has more than ten cites into its own Scope paths.
-A rule family is one parametrized Step, never one Step per rule; a copy/rename table or an edit list is test data,
-one parametrized test over it (the test is the table) and an `Implement` line that says "make the table hold".
-The `Run` line and the closing line are optional: absent, the Step's command is `pytest <test path>::<test name> -q`,
-or `pytest <test path> -k <test name> -q` when the fence is parametrized, and the commits are
-`test(S<n>): <test name>` then `feat(S<n>): <test name>`; an explicit ``Run `<command>` `` line
-overrides the default and is the Step's one command.
+A unit with any `B<n>` behaviour carries at least one `Run` item that runs the unit's own tests.
 A unit's DoD `Run` items never run the full suite (about 11 minutes, over a Bash call's limit): a unit's own test file is a `Run` item, and the full suite is covered by `CI green on the head`.
 
-## What a Step Contains
+## What a Behaviour Contains
 
-A test Step is complete under Q9 when it has the test name, the behaviour and
-the expected values; fixtures, arrange code, helpers and private exception
-types are the builder's. Each kind of step carries what it needs and no
-detail the builder can settle alone:
+A behaviour line is complete when it has the input or situation, the expected
+outcome with the spec's exact values and the spec section it comes from; test
+names, fixtures, arrange code, helpers and private exception types are the
+builder's. Each kind of line carries what it needs and no detail the builder
+can settle alone:
 
-- **A test step:** the test's name and its assertions, as code, with the
-  spec's exact values in them.
-- **A code step:** the file it lives in, the behaviour and the specific
-  values the spec pins, with a signature only for a shared contract not
-  already a Produces line. The implementer
-  writes the body. A body appears only for an algorithm the signature and
-  tests do not determine, or for exact copy the spec fixes.
-- **A verification step:** the command to run and the output that means it
+- **A behaviour line:** one observable outcome, the input or situation concrete
+  enough that two builders would write tests that agree, the spec's exact
+  values (an output line, an exit code, a refusal's text) and the spec section.
+- **A verification item:** the command to run and the output that means it
   passed.
 - **A reference to another task:** that task's Interfaces block says what
-  to use; the plan does not repeat that task's code.
+  to use; the plan does not repeat that task's behaviours.
 
-A plan is the set of decisions the implementer cannot make alone. A plan
-longer than the code it describes has written the code instead. Lines that
+A plan is the set of decisions the implementer cannot make alone. A plan that
+carries test or code text has written the test or the code instead. Lines that
 decide nothing ("TBD", "handle edge cases", "add appropriate validation",
 "write tests for the above", a type or function no task defines) are the
 opposite failure, and the self-review catches both.

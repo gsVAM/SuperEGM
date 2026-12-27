@@ -114,10 +114,19 @@ name and signature another unit consumes, with the return shape where a
 consumer depends on it; the acceptance values (the spec's exact inputs and
 outputs, and the refusal and error wording it fixes); the security, money,
 atomicity, lock order and compatibility rules the spec states; the owner's
-decisions. What only the code can settle is the builder's. A unit's Scope
-lists the conftest and fixture files its tests may touch (for example
-`tests/conftest.py`), since the builder chooses the fixtures and the Scope
-check still applies.
+decisions. What only the code can settle is the builder's. A plan writes no
+test and no implementation: the builder writes both, and the foreman checks
+that each behaviour's test fails on the base and passes on the head.
+
+A unit with behaviours names, as files, the test files its builder writes its
+tests in, `(create)` or `(modify)`, and the `conftest.py` or fixture files
+those tests may touch (for example `tests/conftest.py`), since the builder
+chooses the fixtures and the Scope check still applies. Otherwise its Scope
+names an existing test file only when the unit changes what that file pins (a
+re-pin or a removal); the tests that guard behaviour the unit keeps stay out of
+Scope, so the test delta still guards them. A unit with any `B<n>` behaviour
+carries at least one `Run` item that runs the unit's own tests; the full suite
+is covered by `CI green on the head`, never a `Run` item.
 
 A unit's `Behaviours` section holds one or more lines
 
@@ -132,7 +141,9 @@ numbered from B1 with no gap, or a single line
 ```
 
 The `(§…)` citation names the section of the spec the behaviour comes from.
-A behaviour is something the unit adds or changes, observable from outside the
+A good behaviour has one observable outcome, inputs concrete enough that two
+builders would write tests that agree, and the spec line it comes from. A
+behaviour is something the unit adds or changes, observable from outside the
 code under test: a return value, an output line, an exit code, a file written,
 or a refusal's text. A behaviour the unit must preserve is not a behaviour: the
 existing tests and the test delta guard it, and a DoD `Run` item runs them. A
