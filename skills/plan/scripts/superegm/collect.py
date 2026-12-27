@@ -283,6 +283,7 @@ SOURCE_EXTENSIONS = frozenset((".py", ".js", ".jsx", ".ts", ".tsx", ".go", ".rs"
                                ".cc", ".cpp", ".cs", ".swift", ".php"))
 CONFIG_NAMES = frozenset(("setup", "settings", "config", "conf"))  # a directory segment or a file stem that configures
 NOT_SOURCE = "not ordinary source code; a fix may not touch it"
+CREATED_OR_DELETED = "created or deleted; a fix modifies an existing file"
 
 
 def fixes_map(pr_body: str) -> list:
@@ -348,19 +349,22 @@ def owner_reason(path: str, owners: list):
   return None
 
 
-def fix_lines(body: str, scope: list, pr_body: str, changed: list, owners: list = ()) -> list:
+def fix_lines(body: str, scope: list, pr_body: str, statuses: dict, owners: list = ()) -> list:
   """The `### Fixes` lines read against the unit and the change (1.3.1 design section 5): an entry per declared
   path outside the planned Scope that the pull request changes, `{path, command, stem, reason}`, `reason` the
-  excluded path's Scope finding reason, the first that applies of an open unit's Scope (`owners`, `open_scopes`)
-  and not ordinary source, None for a path the fix route takes. A line whose path is inside the planned Scope or
-  unchanged declares nothing; a path's second line is ignored."""
+  excluded path's Scope finding reason, the first that applies of an open unit's Scope (`owners`, `open_scopes`),
+  not ordinary source, and created or deleted, None for a path the fix route takes. `statuses` maps each changed
+  path to its status letter in one `git diff --no-renames --name-status` against the merge base, so a renamed path
+  reads as deleted, never as unchanged. A line whose path is inside the planned Scope or unchanged declares nothing;
+  a path's second line is ignored."""
   in_scope = lambda path: any(path == s or path.startswith(s.rstrip("/") + "/") for s in scope)
   entries, seen = [], set()
   for n, (path, command) in enumerate(fixes_map(pr_body), 1):
-    if path in seen or in_scope(path) or path not in changed:
+    if path in seen or in_scope(path) or path not in statuses:
       continue
     seen.add(path)
-    reason = owner_reason(path, owners) or (None if ordinary_source(path) else NOT_SOURCE)
+    reason = owner_reason(path, owners) or (NOT_SOURCE if not ordinary_source(path) else
+                                           CREATED_OR_DELETED if statuses[path][:1] in ("A", "D") else None)
     entries.append({"path": path, "command": command, "stem": f"F{n}", "reason": reason})
   return entries
 
@@ -1334,7 +1338,11 @@ def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope
   # the behaviour gate is a 1.3.1 body's alone: a 1.3.0 body's PR body map, if any, is read as in 1.3, not at all
   entries, unmapped = behaviour_lines(body, pr_body, config) if body_mod.form(body) == "1.3.1" else ([], [])
   # so is the `### Fixes` route (1.3.1 design section 5): a 1.3.0 body's section is ignored
-  fixes = fix_lines(body, scope, pr_body, changed, owners) if body_mod.form(body) == "1.3.1" else []
+  fixes = []
+  if body_mod.form(body) == "1.3.1":
+    statuses = {paths[0]: status for status, paths in name_status(
+        core.run_git(["diff", "--no-renames", "--name-status", "-z", merge_base, "HEAD"], worktree))}
+    fixes = fix_lines(body, scope, pr_body, statuses, owners)
   if out_dir is not None:  # every input is read; the files a run could edit are held whole, then the `Run` items run
     git_config = worktree / core.run_git(["rev-parse", "--git-common-dir"], worktree).strip() / "config"
     held = {path: path.read_bytes() if path.is_file() else None for path in [*hold, git_config]}
@@ -1410,10 +1418,11 @@ def worktree_findings(body: str, scope: list, worktree: Path, changed: list, pr_
   # a path holding a control character (a newline would split the finding's line) is shown JSON-quoted, as posted
   shown = lambda path: json.dumps(path, ensure_ascii=False) if any(ord(c) < 32 or ord(c) == 127 for c in path) else path
   # a path a `### Fixes` line declares (`fixes`, `fix_lines`' entries) takes the fix route, no Scope finding, unless an
-  # exclusion holds: then the Scope finding with its reason (1.3.1 design section 5)
+  # exclusion holds: then the Scope finding with its reason (1.3.1 design section 5); a declared rename source, which
+  # a rename-detecting `changed` may leave out, is a changed path too
   declared = {e["path"]: e["reason"] for e in fixes}
   found += [(shown(path), "changed path outside Scope paths" + (f" ({declared[path]})" if declared.get(path) else ""))
-            for path in changed if not in_scope(path) and shown(path) not in widened
+            for path in [*changed, *(p for p in declared if p not in changed)] if not in_scope(path) and shown(path) not in widened
             and not (path in declared and declared[path] is None)]
   # a tdd-order failure a posted round raised and a ruling overruled or allowed is skipped; any other failure is raised
   skipped = {text for fid, text in prior_tdd.items() if fid in overruled | allowed}
