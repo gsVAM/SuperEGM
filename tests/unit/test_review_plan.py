@@ -372,3 +372,17 @@ def test_handoff_standard_grades_a_1_3_1_body(needle):
     # §3.3: Q9 to Q11 in a 1.3.1 version beside the 1.3.0 one, by the body's form; text: handoff-standard.md, whitespace folded
     text = " ".join(STANDARD.read_text(encoding="utf-8").split())
     assert needle in text, needle
+
+
+@pytest.mark.parametrize("needle", [
+    "`## Behaviours` section holds a `- B<n>:` or `- none:` line",
+    "Does any behaviour line script the implementation?",
+    "more than 10 behaviours is a split candidate",
+    "every behaviour is mechanical",
+    "a novel algorithm, an unverified platform behaviour, or interfaces consumed from more than one subsystem",
+])
+def test_proportion_asks_question_11_of_a_1_3_1_body(needle):
+    # §3.3: question 11 of a 1.3.1 body's behaviours (scripting, size by behaviour count, tier by §3.1); the 1.3.0 questions stay
+    # (Q11, TIER_CHECK); text: proportion.md, whitespace folded
+    text = " ".join(PROPORTION.read_text(encoding="utf-8").split())
+    assert needle in text, needle
