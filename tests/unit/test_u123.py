@@ -399,3 +399,33 @@ def test_a_ruled_behaviour_finding_carries_by_id_kind_and_command(world, tmp_pat
     round_2_claims = [f["claim"] for f in rnd["reviewers"]["foreman"]["findings"] if f["disposition"] is None]
     assert any(c.startswith("behaviour: ") for c in round_2_claims) is raised
     assert any(c.startswith("behaviour: ") for c in precheck_claims) is raised
+
+
+ITEM_1_130 = "The test for each Step was committed before its implementation (checked by superegm tdd-order)"
+Q = "tests/unit/test_q.py"
+
+
+def body_130(write_path=None, dod=(NEW_DOD,)):
+    """U01's issue body in the 1.3.0 form: Steps and the tdd-order item 1; its one Step's `Write` line names
+    `write_path`, else tests/unit/test_new.py."""
+    items = "".join(f"{i}. Run `{cmd}` — passes\n" for i, cmd in enumerate(dod, 2))
+    return (f"# U01 — Hooks\n\n## Definition of done\n1. {ITEM_1_130}\n{items}{len(dod) + 2}. CI green on the head\n\n"
+            f"## Steps\n1. Write the failing test `test_two` in `{write_path or 'tests/unit/test_new.py'}`:\n"
+            "   Implement `new()` in `mod.py`.\n\n## Decide before build\n- none\n")
+
+
+@pytest.mark.parametrize("form, scope_path, write_path, raised", [
+    ("1.3.1", "tests/unit/test_q.py", None, False),
+    ("1.3.1", "tests/unit", None, True),
+    ("1.3.1", None, None, True),
+    ("1.3.0", "tests/unit/test_q.py", None, True),
+    ("1.3.0", "tests/unit/test_q.py", "tests/unit/test_q.py", False),
+])
+def test_a_1_3_1_body_exempts_the_test_files_its_scope_names_as_files(world, tmp_path, monkeypatch, form, scope_path, write_path, raised):
+    # the head removes `assert 2 == 2` from tests/unit/test_q.py, which the base holds; the unit's Scope adds
+    # `scope_path` (modify) when given, and a 1.3.0 body's Step `Write` line names `write_path` when given
+    scope = SCOPE + (((scope_path, "modify"),) if scope_path else ())
+    g = gate(world, tmp_path, monkeypatch, None, scope=scope, body=body_131(("B1",), (NEW_DOD,)) if form == "1.3.1" else body_130(write_path),
+             base={Q: "def test_q():\n    assert 1 == 1\n    assert 2 == 2\n"}, head={Q: "def test_q():\n    assert 1 == 1\n"})
+    claims = [claim for _, claim in g.found]
+    assert any(c.startswith("test-delta: tests/unit/test_q.py:") for c in claims) is raised
