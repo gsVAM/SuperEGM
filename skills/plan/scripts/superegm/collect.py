@@ -1,6 +1,7 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # From the elephant-goldfish-model (gsVAM), 2026.
 # Modified by SuperEGM (gsVAM), 2026: EGM's `cmd_collect` as the collect module, keyed by the dispatch id; it records the foreman's own findings of a round (spec section 11); the lane record's `brief_sha256` (U17); an unreplied external high or medium carried forward (U21); rulings read through `ruling_of` and the record, every folded deviation heading (U22); the DoD re-run and the test delta, two gates before the word (U25); its own `foreman` config key and `init` line, moved from `__init__` and `init` (U32); both `binding_rulings` calls drop the consumed comments, so an edited recorded proceed waives no check (U94); the worktree checks in `worktree_checks`, the one function `collect` and `precheck` call, the posted rounds' settled findings in `posted_findings`, the reading both share, and the changed paths read NUL-separated, one with a control character shown JSON-quoted (U67); the `spec` deviation kind in `DEVIATION_RE`, and `--spec`, the foreman's own finding of kind `spec` held in its round (U84); it prints each foreman finding's line, and saves the round's `collected` phase last, so a failed `collect` leaves the round `prepared` (U101, 1.3 design section 3.4); a contest of a settled fid, or of one derived from it, dropped, an owner's `test-delta <file> allowed` widening Scope, and a test-delta settlement keyed by the test and the line text, bound by its ruling's time to the entry it ruled on (U102, 1.3 design section 3.5); an owner's ruling on a contest copy settles the spec finding its chain reaches (a judges' ruling settles none), and `SPEC_CLAIM` imported from `decision` (U104's owner-only spec findings, 1.3 design section 3.8).
+# Modified by SuperEGM (gsVAM), 2026: the behaviour gate of a 1.3.1 body, `check_command` and `run_mapped` (U123, 1.3.1 design sections 4.1 to 4.3).
 
 """superegm collect: the foreman's findings of a round through one `review record --reviewer foreman`, or a
 round that could not complete with `--not-run`."""
@@ -13,6 +14,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import time
@@ -125,6 +127,38 @@ def dod_runs(items, worktree: Path, env: dict, deadline: float, out_dir: Path) -
     summary = last_line(out.read_text(encoding="utf-8", errors="replace") if out.is_file() else "")  # a run may unlink it
     runs[str(n)] = {"exit": code, "summary": summary, "paste_summary": paste, "timed_out": timed_out}
   return runs
+
+
+def check_command(command: str, heads: set) -> str | None:
+  """Why a `### Behaviours` map command may not run, None when it may (1.3.1 design section 4.2, Admissible): split
+  by `shlex.shlex(…, posix=True, punctuation_chars=True)` with `commenters` empty, so a `#` hides nothing, its only
+  control operator `&&`; a backtick or `$(` anywhere in the raw text, quoted or not, a line break, and a command
+  `shlex` cannot split (an unclosed quote, a trailing backslash) are refused; the first word of each `&&` segment
+  must be in `heads`, the first words of the segments of the unit's DoD `Run` items."""
+  if "`" in command or "$(" in command:
+    return "a backtick or `$(`"
+  if "\n" in command or "\r" in command:
+    return "a line break"
+  lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+  lexer.commenters, lexer.whitespace_split = "", True
+  try:
+    tokens = list(lexer)
+  except ValueError as e:
+    return f"unsplittable: {e}"
+  segments = [[]]
+  for token in tokens:
+    if token == "&&":
+      segments.append([])
+    elif token and set(token) <= set(lexer.punctuation_chars):  # `;`, `&`, `|`, `||`, `>`, `<`, `(`, `)` and their runs
+      return f"control operator {token}"
+    else:
+      segments[-1].append(token)
+  for segment in segments:
+    if not segment:
+      return "an empty `&&` segment"
+    if segment[0] not in heads:
+      return f"{segment[0]} starts no DoD Run item"
+  return None
 
 
 OPERATORS = ("==", " in ", "raises", "match=")  # a paired head line lacking one of its base line's is weakened
