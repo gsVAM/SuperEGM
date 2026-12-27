@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: the doctor subcommand (spec section 11); the App lines and the launched environment (U15); the informational `astra:` line (U17); the informational `merge:` line (U19); the informational `python3.12`, `hooks` and `core.hooksPath` lines (U25); the five informational driver lines (U24); the informational `plugins` and `mcp` lines and the profile line's plugin refusals (U27); the informational `model:` role table (U28); the informational `stall:` line (U31); the modules' DOCTOR_CHECKS lines after its own (U32); the three `model: builder <tier>` lines (U33); `chain` in INFORMATIONAL (U54); `--probe`, one headless builder session on the launch's own flags (U60); the informational `reviewers:` line after `mcp:` (U76); the `driver:` findings of a credential the env file lacks and an enabled plugin's `SubagentStart` hook (U71); the probe's `git push` filter dropped, no bin giving no push entry, and the informational `managed:` line after `plugins:` (U108, 1.3 design section 3.7); no `--allow` hint for a command runner, the runner reason instead (U112, 1.3 design section 3.10).
+# Added by SuperEGM (gsVAM), 2026: the doctor subcommand (spec section 11); the App lines and the launched environment (U15); the informational `astra:` line (U17); the informational `merge:` line (U19); the informational `python3.12`, `hooks` and `core.hooksPath` lines (U25); the five informational driver lines (U24); the informational `plugins` and `mcp` lines and the profile line's plugin refusals (U27); the informational `model:` role table (U28); the informational `stall:` line (U31); the modules' DOCTOR_CHECKS lines after its own (U32); the three `model: builder <tier>` lines (U33); `chain` in INFORMATIONAL (U54); `--probe`, one headless builder session on the launch's own flags (U60); the informational `reviewers:` line after `mcp:` (U76); the `driver:` findings of a credential the env file lacks and an enabled plugin's `SubagentStart` hook (U71); the probe's `git push` filter dropped, no bin giving no push entry, and the informational `managed:` line after `plugins:` (U108, 1.3 design section 3.7); no `--allow` hint for a command runner, the runner reason instead (U112, 1.3 design section 3.10); the probe's own settings file of a marker-writing Stop hook and its informational `board hooks:` line (U126, 1.3.1 design section 6.3).
 
 """superegm doctor: one line per wave prerequisite, `ok` or the refusal `launch` or `launch-builder`
 would give; read-only, no run card."""
@@ -60,7 +60,10 @@ def probe(config, repo_root: Path) -> bool:
   """Spec 1.2.1 section 3.3: one headless builder session in a fresh temporary directory, on `builder_flags` (the
   launch's own: profile, setting sources, plugin directories, the MCP file from `builder.mcp`, the unset names, the
   allow-list, permission mode, `builder.model` and `builder.effort`) plus `PROBE_TAIL`; no token, issue or worktree.
-  Prints the `probe:` lines and returns True when none fails. Writes nothing to the store; the directory is removed."""
+  `--settings` names the probe's own file, whose `Stop` hook writes a marker in the directory; `board hooks: ran` or
+  `board hooks: did not run` is printed before the `probe:` lines and never fails the probe (1.3.1 design section
+  6.3, U126). Prints the `probe:` lines and returns True when none fails. Writes nothing to the store; the directory
+  is removed."""
   b = config["builder"]
   temp = Path(tempfile.mkdtemp(prefix="superegm-probe-"))
   try:
@@ -77,10 +80,16 @@ def probe(config, repo_root: Path) -> bool:
     prompt = f"{text}\n\n{PROBE_CLOSING}" if text else "Reply ok."
     mcp_file = temp / "probe-mcp.json"
     mcp_file.write_text(json.dumps({"mcpServers": b["mcp"]}, indent=2) + "\n", encoding="utf-8")
-    env_words, args = builder_flags(config, tools, dirs, mcp_file, (b["model"], b["effort"]))
+    # 1.3.1 design section 6.3 (U126): no handoff, so the probe's own settings file, whose Stop hook writes a marker
+    settings, marker = temp / "probe-settings.json", temp / "board-hook-ran"
+    settings.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": shlex.join(["touch", str(marker)])}]}]}},
+                                   indent=2) + "\n", encoding="utf-8")
+    env_words, args = builder_flags(config, tools, dirs, mcp_file, (b["model"], b["effort"]), settings=settings)
     # no token (spec 1.2.1 section 3.3): the launch's no-token sentinel, never the owner's GH_TOKEN or gh login
     done = subprocess.run(["env", *env_words, "claude", "-p", prompt, *args, *PROBE_TAIL], cwd=temp,
                           env={**os.environ, "GH_TOKEN": SENTINEL}, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    # informational, as `managed:` is: managed settings that turn non-managed hooks off are the owner's to know (U126)
+    print("board hooks: ran" if marker.exists() else "board hooks: did not run")
     lines = probe_lines(done.stdout, b["profile_dir"])
     for text, _ in lines:
       print(f"probe: {text}")

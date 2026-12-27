@@ -3,7 +3,8 @@ Copyright 2026 Google LLC.
 SPDX-License-Identifier: Apache-2.0
 -->
 <!-- Modified by the elephant-goldfish-model Astra fork (gsVAM), 2026: fork install commands, Astra lane section, panel stage order. -->
-<!-- Modified by SuperEGM (gsVAM), 2026: the platform facts of design section 4 in SuperEGM's names; EGM's install, stage, review-orchestrator and environment-variable text removed; the Astra head lane's foreground exception (U17); the store layout of one directory per handoff (U20); the 1.2 docs sweep: the driver role, the fleet, the builder's plugins, servers and effort, the accept below the cap and agent teams (U29); the 1.2.1 docs sweep: repository instructions, the chain and the inbox's answers in words (U50); the 1.3 docs: the sweeper adapter, the builder's `superegm-push` and what reaches its prompt, doctor's `managed:` line, the plan PR's `--admin` merge, tracks, the sweep and the retro (U118, 1.3 design section 7); U131's message board: the `superegm-messages` script and its allow-list entry, `messages.jsonl` and its archive, the prompt's `# Message board` section and doctor's `board hooks:` line (1.3.1 design sections 6.1 to 6.4). -->
+<!-- Modified by SuperEGM (gsVAM), 2026: the platform facts of design section 4 in SuperEGM's names; EGM's install, stage, review-orchestrator and environment-variable text removed; the Astra head lane's foreground exception (U17); the store layout of one directory per handoff (U20); the 1.2 docs sweep: the driver role, the fleet, the builder's plugins, servers and effort, the accept below the cap and agent teams (U29); the 1.2.1 docs sweep: repository instructions, the chain and the inbox's answers in words (U50); the 1.3 docs: the sweeper adapter, the builder's `superegm-push` and what reaches its prompt, doctor's `managed:` line, the plan PR's `--admin` merge, tracks, the sweep and the retro (U118, 1.3 design section 7); the message board's hooks, the probed platform fact (U126, 1.3.1 design section 6.3); U131's message board: the `superegm-messages` script and its allow-list entry, `messages.jsonl` and its archive, the prompt's `# Message board` section and doctor's `board hooks:` line (1.3.1 design sections 6.1 to 6.4). -->
+
 
 # Claude Code: the platform facts
 
@@ -156,6 +157,22 @@ call (`--timeout 540` under a 600000 ms limit) and waits for it, so nothing outl
 - `git worktree add` refuses a branch another worktree has checked out: `launch-builder` detaches
   the earlier launch's worktree before adding a fresh one, and `clean` removes a unit's worktrees
   only once every launch and round of it is terminal.
+- The message board's hooks, probed on 2026-12-25 with Claude Code 2.1.348 and the builder profile:
+  under `claude -p … --setting-sources user --settings <file>`, the file's `PostToolUse` and `Stop`
+  hooks run, and so do its `SessionStart` hooks; their output reaches the model; the `PostToolUse`
+  payload carries `tool_input.command`, and the `Stop` payload carries `stop_hook_active`. These hooks
+  reach the session as a flag, not through the profile's `settings.json`, so the profile's hooks refusal
+  is unchanged. `launch-builder` writes `launches/<unit>_r<n>_bin/superegm-messages` (mode 0700) beside
+  `superegm-precheck`, with the handoff, unit, round and `SUPEREGM_REPO` baked in, accepting exactly
+  `post [--closing] <file>`, `read --new`, `read --hook post-tool` and `read --hook stop`; and
+  `settings.json` in the same folder, whose `PostToolUse` hook (matcher `Bash`) and `Stop` hook run the
+  script's `read --hook` forms, passed with `--settings` after `--allowedTools`. The allow-list gains
+  `Bash(<bin>/superegm-messages:*)`. The script removes the typed route to another unit's board or
+  cursor, not every route: builder code run by a test can call the helper directly, as it can call
+  `git push`. Managed settings that turn non-managed hooks off stop these hooks; `superegm doctor
+  --probe` prints `board hooks: ran` or `board hooks: did not run` from its own settings file's `Stop`
+  hook, informational as `managed:` is, and the prompt's `# Message board` section still reaches
+  builders.
 
 ## The fleet: notify, registry and driver
 

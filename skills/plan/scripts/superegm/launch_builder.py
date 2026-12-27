@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: the launch-builder subcommand (spec section 11); the prompt's # Orient section from orient (spec section 9.3); the PR block read from the launch's ref and the profile's hooks check (U14); the per-launch bin directory and the launched environment (U15); the prompt keeps rulings and decisions from `config.owners` alone (U22); every `&&`/`;` segment's first word in the allow-list and hook-free git calls (U25); the launch started detached and recorded `running`, the boot-id proof in the terminal check (U24); the builder's plugins and MCP servers passed per launch, the amendment-7 profile refusals and the session id (U27); `--effort` with the session effort level unset, and the requested pair recorded (U28); the watchdog's TERM trap (U31); the idempotent re-run, the builder key as its CONFIG_DEFAULTS and the spec range through `spec_blob` (U32); `builder.tiers` and the launch's model and effort by the unit's tier (U33); the builder's `# Repository instructions` section last in the prompt and the launch entry's `instructions` (U37); a direct revision of a unit whose recorded pull request is merged refused (U55); `builder_flags`, the one source of the launch's and the probe's flags (U60); the merge orders, `merge` and `Bash(git merge:*)` on a launch whose saved pull request reads `CONFLICTING`, its freshly pinned base and its `git merge-tree` brief (U62); a fix round resuming the previous launch's session, `resumed_from` or `fresh` and `profile_dir` on the entry, and the stale-paths line (U63); the `superegm-precheck` script on every launch, its allow rules and `{{precheck}}`, the whitespace refusal on every launch, `builder.precheck_attempts` and the launch's issue-comment snapshot (U67); a unit with `builder.escalate_after` failing head rounds launching on the `difficult` tier's pair, `escalated` on the entry (U68); `# Spec corrections`, reason `respec` and the record's `respecs` (U86); `builder.stall_minutes` defaults to 60 (U100, 1.3 design section 3.3); an unreadable respec file refused with its path and a unit a `replan:` mark holds refused (U106, 1.3 design section 3.8); the `superegm-push` script on every launch, the allow-list's one push entry (no git, runner, shell or assignment rule that `reaches_push` kept) and the orders' `{{allowed}}` and `{{push}}`, the per-form author rules and their journal lines, the `**Note:**` form and `# Owner notes`, an edited issue comment left out and a consumed one edited before its record shown as its record, `managed_hooks` and each launch's record of them (U108, 1.3 design section 3.7).
+# Added by SuperEGM (gsVAM), 2026: the launch-builder subcommand (spec section 11); the prompt's # Orient section from orient (spec section 9.3); the PR block read from the launch's ref and the profile's hooks check (U14); the per-launch bin directory and the launched environment (U15); the prompt keeps rulings and decisions from `config.owners` alone (U22); every `&&`/`;` segment's first word in the allow-list and hook-free git calls (U25); the launch started detached and recorded `running`, the boot-id proof in the terminal check (U24); the builder's plugins and MCP servers passed per launch, the amendment-7 profile refusals and the session id (U27); `--effort` with the session effort level unset, and the requested pair recorded (U28); the watchdog's TERM trap (U31); the idempotent re-run, the builder key as its CONFIG_DEFAULTS and the spec range through `spec_blob` (U32); `builder.tiers` and the launch's model and effort by the unit's tier (U33); the builder's `# Repository instructions` section last in the prompt and the launch entry's `instructions` (U37); a direct revision of a unit whose recorded pull request is merged refused (U55); `builder_flags`, the one source of the launch's and the probe's flags (U60); the merge orders, `merge` and `Bash(git merge:*)` on a launch whose saved pull request reads `CONFLICTING`, its freshly pinned base and its `git merge-tree` brief (U62); a fix round resuming the previous launch's session, `resumed_from` or `fresh` and `profile_dir` on the entry, and the stale-paths line (U63); the `superegm-precheck` script on every launch, its allow rules and `{{precheck}}`, the whitespace refusal on every launch, `builder.precheck_attempts` and the launch's issue-comment snapshot (U67); a unit with `builder.escalate_after` failing head rounds launching on the `difficult` tier's pair, `escalated` on the entry (U68); `# Spec corrections`, reason `respec` and the record's `respecs` (U86); `builder.stall_minutes` defaults to 60 (U100, 1.3 design section 3.3); an unreadable respec file refused with its path and a unit a `replan:` mark holds refused (U106, 1.3 design section 3.8); the `superegm-push` script on every launch, the allow-list's one push entry (no git, runner, shell or assignment rule that `reaches_push` kept) and the orders' `{{allowed}}` and `{{push}}`, the per-form author rules and their journal lines, the `**Note:**` form and `# Owner notes`, an edited issue comment left out and a consumed one edited before its record shown as its record, `managed_hooks` and each launch's record of them (U108, 1.3 design section 3.7); the board's wiring: the `superegm-messages` script beside `superegm-precheck`, its allow-list entry, the orders' `{{messages}}`, the prompt's `# Message board` and the launch's read cursor, and the settings file of the board's two hooks passed by `--settings` (U126, 1.3.1 design sections 6.2 and 6.3).
 
 """superegm launch-builder: a fresh worktree, the prompt file and the command line of one builder launch, started
 detached and recorded `running`."""
@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 
 import superegm as core
-from superegm import body, instructions, orient, scan
+from superegm import body, instructions, messages, orient, scan
 from superegm.body import consumes
 from superegm.builder_token import key_path, tool
 from superegm.decision import (consumed_comments, deleted_rulings, edited_after_record, overridden_comments, parse_form,
@@ -167,27 +167,16 @@ def prepare(args, card):
   ignored = []  # the comments and review bodies an author rule leaves out, journaled once the prompt is written (U108)
   audit = AUDIT_LINE.format(owner=record["launched"].get("by", "unknown"),  # a pre-upgrade mark records no login
                             runcard=args.runcard, unit=unit, handoff=st.handoff_id)
-  text = prompt_text(number, unit, issue_body, orders_text(tools, launched_gh, builder_config["max_subagent_calls"], str(bin_dir / "superegm-precheck"),
-                                                           merge=merge is not None, attempts=attempts, push=str(bin_dir / "superegm-push")), orient_text, comments, reviews, pr, builder, audit, pr_block,
-                     spec_range=range_text, owners=config.get("owners") or [], foreman=foreman_data,
-                     amendments=amendments_for(st, unit, issue_body), corrections=corrections, ignored=ignored)
-  if merge:
-    text = text.rstrip("\n") + "\n\n---\n\n" + merge_brief(merge, base_commit, conflicts)
+  amendments = amendments_for(st, unit, issue_body)  # read before the worktree, as before the board's move (U126 review)
   # the builder's `# Repository instructions`, the handoff's frozen files, rendered once per card and placed last (U37)
   manifest, section = instructions.render_stored(st, "builder", "local", card=args.runcard, handoff_id=st.handoff_id)
-  if section:
-    text = text.rstrip("\n") + "\n\n---\n\n" + section
   worktree = add_worktree(handoff.repo_root, st, unit, rnd, branch, pr)
   profile_dir = str(Path(config["builder"]["profile_dir"]).expanduser())
   resume = resume_or_fresh(load_launches(st, unit), pair, profile_dir, manifest)  # spec 1.2.1 section 6.2 (U63)
-  if "resumed_from" in resume:  # one opening line: the resumed session remembers the earlier rounds' paths
-    text = (f"This round's worktree is {worktree}; paths from earlier rounds (their worktrees, prompt files and gh "
-            "shim) are stale.\n") + text
   prompt = st.path("launches", f"{unit}_r{rnd}_prompt.md")
-  core.atomic_write(prompt, text)
-  for line in ignored:
-    core.journal(st, line)
   write_precheck(st, unit, rnd, handoff.repo_root)  # every launch, the machine-account path included (U67)
+  write_messages(st, unit, rnd, handoff.repo_root)  # every launch: the board's four forms, beside the precheck (U126)
+  settings = write_settings(st, unit, rnd, bin_dir / "superegm-messages")  # the board's two hooks; unwritable: refused (U126)
   write_push(st, unit, rnd, branch)  # every launch: the one push the allow-list admits (U108)
   # the issue comments this launch fetched, kept for its precheck: a ruling posted after the last round is posted
   # reaches no round's `comments.md` until the next prepare, yet the prompt carries it (U67)
@@ -214,9 +203,27 @@ def prepare(args, card):
   kick = "" if kick_root is None else driver.kick_line(kick_root)
   line = command_line(config, worktree, prompt, result, args.runcard, tools, launched_gh, identity["login"], identity["email"],
                       [d["dir"] for d in dirs], mcp_file, pair, session_id=session_id, resume_from=resume.get("resumed_from"),
-                      kick=kick)
+                      kick=kick, settings=settings)
   if kick:
     line += "\n" + kick  # after `.exit`; the trap runs the same line on TERM
+  # the board and the prompt last, past every refusal: `launch_text` sets this round's read cursor at the board's end,
+  # and a re-run refused after it would move the cursor of a builder still running on that round (U126 review)
+  board = messages.launch_text(st, st.handoff_id, unit, rnd) if st.handoff_id else ""
+  text = prompt_text(number, unit, issue_body, orders_text(tools, launched_gh, builder_config["max_subagent_calls"], str(bin_dir / "superegm-precheck"),
+                                                           merge=merge is not None, attempts=attempts, push=str(bin_dir / "superegm-push"),
+                                                           messages=str(bin_dir / "superegm-messages")), orient_text, comments, reviews, pr, builder, audit, pr_block,
+                     spec_range=range_text, owners=config.get("owners") or [], foreman=foreman_data,
+                     amendments=amendments, corrections=corrections, ignored=ignored, board=board)
+  if merge:
+    text = text.rstrip("\n") + "\n\n---\n\n" + merge_brief(merge, base_commit, conflicts)
+  if section:
+    text = text.rstrip("\n") + "\n\n---\n\n" + section
+  if "resumed_from" in resume:  # one opening line: the resumed session remembers the earlier rounds' paths
+    text = (f"This round's worktree is {worktree}; paths from earlier rounds (their worktrees, prompt files and gh "
+            "shim) are stale.\n") + text
+  core.atomic_write(prompt, text)
+  for note in ignored:
+    core.journal(st, note)
   # the one behaviour (amendment 10): the wrapper started detached, then the launch recorded `running`
   pid = start_detached(["/bin/sh", "-c", line], st.path("launches", f"{unit}_r{rnd}.log"), dict(os.environ))
   launches = load_launches(st, unit)
@@ -261,10 +268,12 @@ SUBAGENTS_RE = re.compile(r"(?:\n<!-- subagents(?: Agent)?: [^\n]* -->)+\n")  # 
 MERGE_RE = re.compile(r"\n<!-- merge: ([^\n]*) -->\n")  # the merge orders' line (spec section 6.1)
 
 
-def orders_text(tools: list, gh: str, cap: int, precheck: str = "", merge: bool = False, attempts: int = 3, push: str = "") -> str:
+def orders_text(tools: list, gh: str, cap: int, precheck: str = "", merge: bool = False, attempts: int = 3, push: str = "",
+                messages: str = "") -> str:
   """`references/builder_orders.md` as one launch reads it: `{{gh}}` the launched `gh`, `{{precheck}}` the launch's
   `superegm-precheck` script and `{{attempts}}` its `builder.precheck_attempts` (U67), `{{allowed}}` the launch's
-  allow-list `tools`, one `- \\`<entry>\\`` line each, and `{{push}}` its `superegm-push` script (U108), `{{skills}}` the skills
+  allow-list `tools`, one `- \\`<entry>\\`` line each, and `{{push}}` its `superegm-push` script (U108), `{{messages}}`
+  its `superegm-messages` script, `""` when none is given (1.3.1 design section 6.2, U126), `{{skills}}` the skills
   the allow-list names, `none` when it names none, and `{{subagents}}` the sentence of the `<!-- subagents Agent: -->`
   line, `{{cap}}` filled, when the list carries `Agent`, else that of the `<!-- subagents: -->` line; both lines removed.
   The `<!-- merge: -->` line becomes a `## The merge orders` section on a launch carrying merge orders (`merge`,
@@ -275,7 +284,7 @@ def orders_text(tools: list, gh: str, cap: int, precheck: str = "", merge: bool 
   line = next(l for l in text.splitlines() if l.startswith(marker))
   sentence = line[len(marker):].removesuffix(" -->").replace("{{cap}}", str(cap))
   text = SUBAGENTS_RE.sub("", text, count=1).replace("{{subagents}}", sentence)
-  text = text.replace("{{attempts}}", str(attempts)).replace("{{push}}", push)
+  text = text.replace("{{attempts}}", str(attempts)).replace("{{push}}", push).replace("{{messages}}", messages)
   text = text.replace("{{gh}}", gh).replace("{{precheck}}", precheck).replace("{{skills}}", ", ".join(skill_names(tools)) or "none")
   return text.replace("{{allowed}}", "\n".join(f"- `{entry}`" for entry in tools))  # last: no entry is read as a placeholder
 
@@ -327,6 +336,48 @@ def write_precheck(store, unit: str, rnd: int, repo_root: Path) -> Path:
                     f'exec {q(sys.executable)} {q(HELPER)} precheck --handoff {q(store.handoff_id)} --unit {q(unit)} "$@"\n')
   script.chmod(0o700)
   return script
+
+
+def write_messages(store, unit: str, rnd: int, repo_root: Path) -> Path:
+  """`launches/<unit>_r<n>_bin/superegm-messages` (1.3.1 design section 6.3, U126), written on every launch beside
+  `superegm-precheck`: `superegm messages` through this helper's own python3 and plugin root, with the handoff, the
+  unit, the round and, as SUPEREGM_REPO, the repository root baked in. It accepts exactly `post [--closing] <file>`,
+  `read --new`, `read --hook post-tool` and `read --hook stop`, a `<file>` never starting with `-`, and refuses every
+  other argument list before the helper runs, so a builder cannot post as another unit or handoff, or move another
+  launch's cursor, through it. 0o700."""
+  script = store.path("launches", f"{unit}_r{rnd}_bin", "superegm-messages")
+  q = lambda value: f"'{value}'"  # `prepare` refused a quote in any of these before its first write
+  baked = f"--handoff {q(store.handoff_id)} --unit {q(unit)} --round {int(rnd)}"
+  run = f"exec {q(sys.executable)} {q(HELPER)} messages"
+  core.atomic_write(script, "#!/bin/sh\n# written by superegm launch-builder: this launch's message board, its four forms alone\n"
+                    f"SUPEREGM_REPO={q(repo_root)}; export SUPEREGM_REPO\n"
+                    'if [ "$#" -eq 2 ] && [ "$1" = post ]; then\n'
+                    f'  case "$2" in -*|"") ;; *) {run} post {baked} --file "$2" ;; esac\n'
+                    'elif [ "$#" -eq 3 ] && [ "$1" = post ] && [ "$2" = --closing ]; then\n'
+                    f'  case "$3" in -*|"") ;; *) {run} post {baked} --closing --file "$3" ;; esac\n'
+                    'elif [ "$#" -eq 2 ] && [ "$1" = read ] && [ "$2" = --new ]; then\n'
+                    f"  {run} read {baked} --new\n"
+                    'elif [ "$#" -eq 3 ] && [ "$1" = read ] && [ "$2" = --hook ]; then\n'
+                    f'  case "$3" in post-tool|stop) {run} read {baked} --hook "$3" ;; esac\n'
+                    "fi\n"
+                    'echo "superegm-messages: refused: it accepts only post [--closing] <file>, read --new, '
+                    'read --hook post-tool and read --hook stop" >&2\nexit 2\n')
+  script.chmod(0o700)
+  return script
+
+
+def write_settings(store, unit: str, rnd: int, script: Path) -> Path:
+  """`launches/<unit>_r<n>_bin/settings.json` (1.3.1 design section 6.3, U126), passed by `--settings`: the board's
+  two hooks, each `{"type": "command", "command": …}` running `script`'s `read --hook <event>` form, `PostToolUse`
+  with matcher `Bash` and `Stop`. A file that cannot be written refuses the launch."""
+  path = store.path("launches", f"{unit}_r{rnd}_bin", "settings.json")
+  hook = lambda event: [{"type": "command", "command": shlex.join([str(script), "read", "--hook", event])}]
+  settings = {"hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": hook("post-tool")}], "Stop": [{"hooks": hook("stop")}]}}
+  try:
+    core.atomic_write(path, json.dumps(settings, indent=2) + "\n")
+  except OSError as error:
+    raise core.HandoffError(f"settings file {path} cannot be written: {error.strerror or error}") from None
+  return path
 
 
 def write_push(store, unit: str, rnd: int, branch: str) -> Path:
@@ -613,7 +664,8 @@ def allowed_tools(configured, branch, body_text, gh, merge=False, bin=None):
   D1 (a)); a bare `Skill` and unrestricted Bash are refused; `Agent` passes, the owner's opt-in (amendment 15, U27).
   `merge`: the launch carries merge orders (spec section 6.1), and on it alone `Bash(git merge:*)` is admitted.
   `bin`: the launch's bin directory; given, `Bash(<bin>/superegm-push:*)`, the one push entry (1.3 design section 3.7,
-  U108), then `Bash(<bin>/superegm-precheck:*)` and `Bash(git reset --hard:*)`, the reset to the best checkpoint, are
+  U108), then `Bash(<bin>/superegm-precheck:*)`, `Bash(<bin>/superegm-messages:*)` (the board's script, 1.3.1 design
+  section 6.3, U126) and `Bash(git reset --hard:*)`, the reset to the best checkpoint, are
   admitted (spec 1.2.1 section 6.3); with no `bin` the list carries no push at all. `branch` names no entry since U108:
   the push script carries it."""
   for entry in ("Skill", "Bash", "Bash(*)"):
@@ -629,7 +681,8 @@ def allowed_tools(configured, branch, body_text, gh, merge=False, bin=None):
   if merge and "Bash(git merge:*)" not in tools:
     tools.append("Bash(git merge:*)")
   if bin is not None:
-    tools += [rule for rule in (f"Bash({bin}/superegm-precheck:*)", "Bash(git reset --hard:*)") if rule not in tools]
+    tools += [rule for rule in (f"Bash({bin}/superegm-precheck:*)", f"Bash({bin}/superegm-messages:*)", "Bash(git reset --hard:*)")
+              if rule not in tools]
   return tools
 
 
@@ -901,11 +954,13 @@ def launch_reason(launches: list, foreman: dict) -> str:
 
 
 def prompt_text(issue_number, unit, body, orders, orient, comments, reviews, pr, builder, audit, pr_block=None, spec_range=None,
-                owners=(), foreman=None, amendments=(), corrections=(), ignored=None):
+                owners=(), foreman=None, amendments=(), corrections=(), ignored=None, board=""):
   """Exactly what spec section 3's anti-goal 3 allows: the issue body, the audit-trail line, the orders, the repository's
   PR block when `pr_block_file` is set, the unit's orient file, the frozen spec range the body cites, every Deviation
   comment by the builder or a `config.owners` login, every Decision comment by a `config.owners` login, every Note
-  comment by one under its own `# Owner notes` section after the comments, oldest first (`none` without one), every Ruling comment by one in a form the one grammar
+  comment by one under its own `# Owner notes` section after the comments, oldest first (`none` without one), then
+  `board`, the handoff's message board as `messages.launch_text` reads it, under `# Message board` when it is not empty
+  (1.3.1 design section 6.3, U126), every Ruling comment by one in a form the one grammar
   reads (`parse_form`; the judges' post under the elephant's token kept, a typo or a stranger's dropped, one the
   unit's record overrides dropped, and a recorded one edited after its record, whatever the edit, shown as its
   record: `overridden_comments` of `foreman`; a recorded one deleted shown as its record in its place:
@@ -981,6 +1036,8 @@ def prompt_text(issue_number, unit, body, orders, orient, comments, reviews, pr,
   parts.append(f"# Comments on issue #{issue_number}\n\n" + "\n".join(f"## {c['user']['login']} · comment {c['id']}\n{c['body']}\n" for c in kept))
   parts.append("# Owner notes\n\n" + ("\n".join(f"## {c['user']['login']} · comment {c['id']} at {c.get('created_at') or '-'}\n{c['body']}\n"
                                                for c in notes) or "none\n"))
+  if board:  # `messages.launch_text`'s plain read, its posts in one fence; omitted when it prints nothing (U126)
+    parts.append(f"# Message board\n\n{board}")
   if pr:  # a review body an owner's alone, read from its `user.login` (U108)
     kept = [r for r in reviews if r.get("body") and r["user"]["login"] in owners]
     for r in reviews:
@@ -1087,10 +1144,11 @@ def resume_or_fresh(launches: list, pair: tuple, profile_dir: str, manifest: lis
 
 
 def builder_flags(config, tools: list, plugin_dirs: list, mcp_file: Path, pair: tuple[str, str],
-                  resume_from: str | None = None) -> tuple[list[str], list[str]]:
+                  resume_from: str | None = None, settings: Path | None = None) -> tuple[list[str], list[str]]:
   """The builder session's own flags (spec 1.2.1 section 3.3), the one source `command_line` and `doctor --probe`
   build from: `(env words, claude arguments)`. The env words unset `UNSET` (`-u <name>` each) and set the builder
   profile and `ENABLE_CLAUDEAI_MCP_SERVERS=false`; the arguments run from `--model` through `--allowedTools`, then
+  `--settings <settings>` when given (the board's hooks, 1.3.1 design section 6.3, U126), then
   `--resume <resume_from> --fork-session` when given (U63). No token, role, card, git pairs, session id or output
   format: those are the launch's alone."""
   b, (model, effort) = config["builder"], pair
@@ -1100,17 +1158,20 @@ def builder_flags(config, tools: list, plugin_dirs: list, mcp_file: Path, pair: 
   for d in plugin_dirs:
     args += ["--plugin-dir", str(d)]
   args += ["--mcp-config", str(mcp_file), "--strict-mcp-config", "--allowedTools", ",".join(tools)]
+  if settings is not None:
+    args += ["--settings", str(settings)]
   if resume_from:  # spec 1.2.1 section 6.2: the previous launch's session, forked under the launch's own new id
     args += ["--resume", resume_from, "--fork-session"]
   return env, args
 
 
-QUOTED = {"--model", "--effort", "--permission-mode", "--plugin-dir", "--mcp-config", "--allowedTools", "--resume"}  # command_line quotes their values
+QUOTED = {"--model", "--effort", "--permission-mode", "--plugin-dir", "--mcp-config", "--allowedTools", "--settings",
+          "--resume"}  # command_line quotes their values
 
 
 def command_line(config, worktree, prompt, result, runcard, tools, gh, login, email, plugin_dirs: list, mcp_file: Path,
                  pair: tuple[str, str], session_id: str | None = None, resume_from: str | None = None,
-                 kick: str = "") -> str:
+                 kick: str = "", settings: Path | None = None) -> str:
   """The launched command (spec section 11): the owner's prompts and token and `CLAUDE_CODE_EFFORT_LEVEL`
   (which would beat `--effort`, U28) unset, the builder profile,
   `ENABLE_CLAUDEAI_MCP_SERVERS=false` (belt and braces over the profile's `disableClaudeAiConnectors`),
@@ -1122,15 +1183,16 @@ def command_line(config, worktree, prompt, result, runcard, tools, gh, login, em
   per listed plugin's directory, `--mcp-config <mcp_file> --strict-mcp-config` (no other MCP configuration loads),
   the result and exit files; prefixed by the watchdog's trap (U31): TERM writes `stalled` to the exit file and ends
   the wrapper, no code written after it; with `kick` (U71), the trap runs that kick line after it writes `stalled`,
-  so a stopped builder kicks as one that ends does."""
+  so a stopped builder kicks as one that ends does; with `settings`, `--settings <settings>` after `--allowedTools`
+  (the board's hooks, U126)."""
   b, (model, effort) = config["builder"], pair
   pairs = launched_pairs(gh, login, email)
   for value in (worktree, prompt, result, b["profile_dir"], model, effort, b["permission_mode"], runcard, *tools, *(v for _, v in pairs),
-                *plugin_dirs, mcp_file, session_id or "", resume_from or ""):
+                *plugin_dirs, mcp_file, session_id or "", resume_from or "", settings or ""):
     if "'" in str(value):
       raise core.HandoffError(f"{value} holds a quote and cannot go on the command line")
   token = f"GH_TOKEN={SENTINEL}" if b["app"] else f"GH_TOKEN=\"${b['gh_token_env']}\""
-  env_words, args = builder_flags(config, tools, plugin_dirs, mcp_file, pair, resume_from=resume_from)
+  env_words, args = builder_flags(config, tools, plugin_dirs, mcp_file, pair, resume_from=resume_from, settings=settings)
   flags = " ".join(f"'{word}'" if previous in QUOTED else word for previous, word in zip([None, *args], args))
   setting = " ".join(f"CLAUDE_CONFIG_DIR='{word.split('=', 1)[1]}'" if word.startswith("CLAUDE_CONFIG_DIR=") else word
                      for word in env_words)

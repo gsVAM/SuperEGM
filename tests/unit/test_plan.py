@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by the elephant-goldfish-model Astra fork (gsVAM), 2026.
-# Modified by SuperEGM (gsVAM), 2026: U05's tests of graph, scan, decide and the plan skill; EGM's moved tests re-pointed at the spec-section-9.1 plan; U29's `width:` line, amendment 9's scan values, the split rules and the 1.2 docs sweep; the bytes case and the pins quoting 1.2's limits updated (U42); the optional-fields pins name `Corrected` (U90); README checks read the landing page and the docs pages its sections moved to.
+# Modified by SuperEGM (gsVAM), 2026: U05's tests of graph, scan, decide and the plan skill; EGM's moved tests re-pointed at the spec-section-9.1 plan; U29's `width:` line, amendment 9's scan values, the split rules and the 1.2 docs sweep; the bytes case and the pins quoting 1.2's limits updated (U42); the optional-fields pins name `Corrected` (U90); README checks read the landing page and the docs pages its sections moved to; U121's `no-steps` grammar case re-pinned to the "neither form" refusal and the two-form grammar (1.3.1 design section 3.2).
 
 """U05's tests: `graph --plan`, `scan`, `decide`, the body parsers' Step defaults and
 the `plan` skill's prose; EGM's graph/scan tests, moved here by U03, re-pointed."""
@@ -320,7 +320,7 @@ GRAMMAR = [
                "U02: definition-of-done item 3 is not `Run `, `Exists ` or `CI green on the head`", id="dod-kind"),
   pytest.param("Review focus (this unit)\n- U02:", "- U02:", "U02: expected `Review focus (this unit)`", id="no-review-focus"),
   pytest.param("Steps\n1. Write the failing test `test_u02_empty`", "1. Write the failing test `test_u02_empty`",
-               "U02: expected `Steps`", id="no-steps"),
+               "U02: neither a `Steps` nor a `Behaviours` section", id="no-steps"),
   pytest.param("options: (a) 5 attempts; (b) 10 attempts; owner", "options: (a) 5 attempts; owner",
                "U02: decide-before-build item D1 needs two or more options", id="decide-one-option"),
   pytest.param("default: (a); blocking: no", "default: (c); blocking: no",
@@ -801,3 +801,90 @@ DOCS = [("docs/claude.md", n, True) for n in (
 def test_the_1_2_docs_sweep(path, needle, present):
   text = readme_text() if path == "README.md" else (ROOT / path).read_text(encoding="utf-8")
   assert (needle in text) is present, (path, needle)
+
+
+ITEM_1_130 = "The test for each Step was committed before its implementation (checked by superegm tdd-order)"
+ITEM_1_131 = "Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)"
+BEHAVIOUR_SECTION = "Behaviours\n- B1: an empty input — returns 0 (§3.2)\n"
+
+
+def u02_of(kind):
+  """U02's plan section of `kind`: its pieces are `head` (to the Definition of done), `focus_steps` and `tail` (Decide before build on)."""
+  text = section("U02", "Worker", "U01", ["u01_fn(x: int) -> int (U01)"], D1)
+  head, rest = text.split("Review focus (this unit)\n", 1)
+  focus_steps, tail = ("Review focus (this unit)\n" + rest).split("Decide before build\n", 1)
+  tail = "Decide before build\n" + tail
+  focus = focus_steps.split("Steps\n1.", 1)[0]  # the Review focus section alone
+  return {
+    "a Steps section and a Behaviours section": head + focus_steps + BEHAVIOUR_SECTION + "\n" + tail,
+    "a Behaviours section and a Steps section": head.replace(ITEM_1_130, ITEM_1_131) + BEHAVIOUR_SECTION + "\n" + focus_steps + tail,
+    "a Review focus section and a Behaviours section": head.replace(ITEM_1_130, ITEM_1_131) + focus + BEHAVIOUR_SECTION + "\n" + tail,
+    "a Behaviours section and a Review focus section": head.replace(ITEM_1_130, ITEM_1_131) + BEHAVIOUR_SECTION + "\n" + focus + tail,
+    "a Behaviours section after the decisions of a Steps unit": head + focus_steps + tail + "\n" + BEHAVIOUR_SECTION,
+    "a Steps section after the decisions of a Behaviours unit": head.replace(ITEM_1_130, ITEM_1_131) + BEHAVIOUR_SECTION + "\n" + tail + "\n" + focus_steps,
+    "neither a Steps nor a Behaviours section": head + tail,
+    "a Behaviours section and 1.3's item 1": head + BEHAVIOUR_SECTION + "\n" + tail,
+    "a Steps section and §3.1's item 1": head.replace(ITEM_1_130, ITEM_1_131) + focus_steps + tail,
+  }[kind]
+
+
+@pytest.mark.parametrize("u02, message", [
+  ("a Steps section and a Behaviours section", "U02: a `Steps` section and a `Behaviours` section"),
+  ("a Behaviours section and a Steps section", "U02: a `Steps` section and a `Behaviours` section"),
+  ("a Review focus section and a Behaviours section", "U02: a `Review focus (this unit)` section and a `Behaviours` section"),  # no Steps to name
+  ("a Behaviours section and a Review focus section", "U02: a `Review focus (this unit)` section and a `Behaviours` section"),
+  ("a Behaviours section after the decisions of a Steps unit", "U02: a `Steps` section and a `Behaviours` section"),
+  ("a Steps section after the decisions of a Behaviours unit", "U02: a `Steps` section and a `Behaviours` section"),
+  ("neither a Steps nor a Behaviours section", "U02: neither a `Steps` nor a `Behaviours` section"),
+  ("a Behaviours section and 1.3's item 1", ITEM_1_131),
+  ("a Steps section and §3.1's item 1", ITEM_1_130),
+])
+def test_graph_refuses_a_unit_of_both_forms_or_neither(world, u02, message):
+  # U02's section holds `u02`; graph exits 1 with the plan path, the unit id and, for item 1, the fixed text of the unit's own form
+  spec, sha, plan, card = planned(world)
+  plan.write_text(plan_text(spec, (UNITS[0], u02_of(u02), UNITS[2])), encoding="utf-8")
+  code, out = graph(world, plan, card)
+  assert code == 1 and f"{plan}:" in out and "U02" in out and message in out, out
+
+
+def test_graph_reads_a_section_heading_outside_a_fence_only(world):
+  # a fenced test fixture holding a standalone `Behaviours` line is Steps text, as in 1.3: the unit stays 1.3.0 and graphs
+  spec, sha, plan, card = planned(world)
+  units = tuple(u.replace(f"   def test_u0{n}_empty():", f"   FIXTURE = '''\nBehaviours\n'''\n   def test_u0{n}_empty():") for n, u in enumerate(UNITS, 1))
+  assert all("\nBehaviours\n" in u for u in units)
+  plan.write_text(plan_text(spec, units), encoding="utf-8")
+  code, out = graph(world, plan, card)
+  assert code == 0, out
+  assert "\nBehaviours\n" in body_of(world, "U02") and "## Behaviours" not in body_of(world, "U02")
+
+
+def test_graph_keeps_a_fence_open_past_a_fence_line_with_an_info_string(world):
+  # inside a fenced test, a fixture line "```markdown" opens no fence and closes none (it carries an info string), so the
+  # `Behaviours` line after it is still Steps text, as in 1.3: the unit stays 1.3.0 and graphs
+  spec, sha, plan, card = planned(world)
+  units = tuple(u.replace(f"   def test_u0{n}_empty():", f"   FIXTURE = '''\n   ```markdown\n   Behaviours\n   '''\n   def test_u0{n}_empty():")
+                for n, u in enumerate(UNITS, 1))
+  assert all("\n   ```markdown\n   Behaviours\n" in u for u in units)
+  plan.write_text(plan_text(spec, units), encoding="utf-8")
+  code, out = graph(world, plan, card)
+  assert code == 0, out
+  assert "\n   Behaviours\n" in body_of(world, "U02") and "## Behaviours" not in body_of(world, "U02")
+
+
+from superegm.body import form as body_form
+
+
+@pytest.mark.parametrize("indented, form", [("Steps", "1.3.0"), ("Review focus (this unit)", "1.3.0"), ("Behaviours", "1.3.1")])
+def test_graph_reads_an_indented_section_heading(world, indented, form):
+  # a heading line with leading whitespace is the heading, as `_heading` read it in 1.3: the unit graphs in its own form
+  spec, sha, plan, card = planned(world)
+  if form == "1.3.0":
+    u02 = u02_of("a Steps section and §3.1's item 1").replace(ITEM_1_131, ITEM_1_130)
+  else:
+    u02 = u02_of("a Behaviours section and 1.3's item 1").replace(ITEM_1_130, ITEM_1_131)
+  u02 = u02.replace(f"\n{indented}\n", f"\n  {indented}\n", 1)
+  assert f"\n  {indented}\n" in u02
+  plan.write_text(plan_text(spec, (UNITS[0], u02, UNITS[2])), encoding="utf-8")
+  code, out = graph(world, plan, card)
+  assert code == 0, out
+  assert body_form(body_of(world, "U02")) == form
