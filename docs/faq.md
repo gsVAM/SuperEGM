@@ -1,6 +1,6 @@
 # FAQ
 
-<!-- Modified by SuperEGM (gsVAM), 2026: EGM's philosophy questions replaced by SuperEGM's: modes, the builder account, the judges, what stays human; 1.2's driver, rulings by comment, outside reviews and acceptance below the cap; the 1.2.1 instructions, chain, inbox and review.rounds answers (U50); a head review's cap is one more round or stop, never accept (U118, #255 astra-5-3, 1.3 design section 7). -->
+<!-- Modified by SuperEGM (gsVAM), 2026: EGM's philosophy questions replaced by SuperEGM's: modes, the builder account, the judges, what stays human; 1.2's driver, rulings by comment, outside reviews and acceptance below the cap; the 1.2.1 instructions, chain, inbox and review.rounds answers (U50); a head review's cap is one more round or stop, never accept (U118, #255 astra-5-3, 1.3 design section 7); U131's questions on the message board and a bug outside a unit's Scope (1.3.1 design sections 5, 6). -->
 
 #### Q: What does the owner actually do?
 
@@ -42,6 +42,14 @@ The builder then acts as `<slug>[bot]` under one-hour installation tokens minted
 **A**: The first is. A later launch of a unit resumes, as a fork, the immediately previous successful session when its transcript, model, effort, profile and instruction files all match; otherwise it starts fresh. A builder's brief is the issue body, the builder orders, the rulings on its issue and,
 from round 2, the foreman's reviews of its own branch: never the planning elephant's context.
 The empty builder profile (no plugins, no `CLAUDE.md`) keeps it that way.
+
+#### Q: How do builders working in parallel share what they learn?
+
+**A**: Through the message board: one short post at a time, in a file in the store, about a shared file or contract, a bug in a file another unit owns, a deviation, a flaky test or a closing note for the next builder. Each builder reads the board in its launch prompt and again after its commits and pushes. A post is information, not instructions: the orders, the spec and the rulings decide, so a post can mislead but cannot authorise anything. When the handoff closes, `close` posts the whole board on the tracking issue, where you can read it.
+
+#### Q: What happens when a builder finds a bug outside its unit's Scope?
+
+**A**: It may fix it in the same pull request, by declaring the fix in a `### Fixes` section of the pull request body with a test that fails when only that file is restored to its merge-base content. The route is narrow: ordinary product source that no open unit owns, for a unit with a `Run` item and a test file in its Scope; a unit planned as numbered Steps has none. A declared path outside that gets the ordinary out-of-Scope finding. When the route is closed, or the builder does not fix the bug, it posts the bug on the message board and names it in its status comment, so you see it during the wave and not only in the archive.
 
 #### Q: What if a review never converges?
 
