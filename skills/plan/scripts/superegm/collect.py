@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # From the elephant-goldfish-model (gsVAM), 2026.
-# Modified by SuperEGM (gsVAM), 2026: EGM's `cmd_collect` as the collect module, keyed by the dispatch id; it records the foreman's own findings of a round (spec section 11); the lane record's `brief_sha256` (U17); an unreplied external high or medium carried forward (U21); rulings read through `ruling_of` and the record, every folded deviation heading (U22); the DoD re-run and the test delta, two gates before the word (U25); its own `foreman` config key and `init` line, moved from `__init__` and `init` (U32); both `binding_rulings` calls drop the consumed comments, so an edited recorded proceed waives no check (U94); the worktree checks in `worktree_checks`, the one function `collect` and `precheck` call, the posted rounds' settled findings in `posted_findings`, the reading both share, and the changed paths read NUL-separated, one with a control character shown JSON-quoted (U67); the `spec` deviation kind in `DEVIATION_RE`, and `--spec`, the foreman's own finding of kind `spec` held in its round (U84); it prints each foreman finding's line, and saves the round's `collected` phase last, so a failed `collect` leaves the round `prepared` (U101, 1.3 design section 3.4); a contest of a settled fid, or of one derived from it, dropped, an owner's `test-delta <file> allowed` widening Scope, and a test-delta settlement keyed by the test and the line text, bound by its ruling's time to the entry it ruled on (U102, 1.3 design section 3.5); an owner's ruling on a contest copy settles the spec finding its chain reaches (a judges' ruling settles none), and `SPEC_CLAIM` imported from `decision` (U104's owner-only spec findings, 1.3 design section 3.8).
+# Modified by SuperEGM (gsVAM), 2026: EGM's `cmd_collect` as the collect module, keyed by the dispatch id; it records the foreman's own findings of a round (spec section 11); the lane record's `brief_sha256` (U17); an unreplied external high or medium carried forward (U21); rulings read through `ruling_of` and the record, every folded deviation heading (U22); the DoD re-run and the test delta, two gates before the word (U25); its own `foreman` config key and `init` line, moved from `__init__` and `init` (U32); both `binding_rulings` calls drop the consumed comments, so an edited recorded proceed waives no check (U94); the worktree checks in `worktree_checks`, the one function `collect` and `precheck` call, the posted rounds' settled findings in `posted_findings`, the reading both share, and the changed paths read NUL-separated, one with a control character shown JSON-quoted (U67); the `spec` deviation kind in `DEVIATION_RE`, and `--spec`, the foreman's own finding of kind `spec` held in its round (U84); it prints each foreman finding's line, and saves the round's `collected` phase last, so a failed `collect` leaves the round `prepared` (U101, 1.3 design section 3.4); a contest of a settled fid, or of one derived from it, dropped, an owner's `test-delta <file> allowed` widening Scope, and a test-delta settlement keyed by the test and the line text, bound by its ruling's time to the entry it ruled on (U102, 1.3 design section 3.5); an owner's ruling on a contest copy settles the spec finding its chain reaches (a judges' ruling settles none), and `SPEC_CLAIM` imported from `decision` (U104's owner-only spec findings, 1.3 design section 3.8); the behaviour gate of a 1.3.1 body, `check_command` and `run_mapped` (U123, 1.3.1 design sections 4.1 to 4.3).
 
 """superegm collect: the foreman's findings of a round through one `review record --reviewer foreman`, or a
 round that could not complete with `--not-run`."""
@@ -13,8 +13,10 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -22,7 +24,7 @@ import superegm as core
 from superegm import body as body_mod, review, tdd_order
 from superegm.decision import PATH_LINE, SPEC_CLAIM, binding_rulings, check_respec, cites, consumed_comments, recorded_rulings
 from superegm.foreman import head_review_id
-from superegm.launch_builder import DOD_RESULT_RE, SENTINEL, launched_pairs
+from superegm.launch_builder import DOD_RESULT_RE, SENTINEL, launched_pairs, segment_heads
 from superegm.orient import TEST_RE
 from superegm.prepare import HEADER_RE
 
@@ -125,6 +127,292 @@ def dod_runs(items, worktree: Path, env: dict, deadline: float, out_dir: Path) -
     summary = last_line(out.read_text(encoding="utf-8", errors="replace") if out.is_file() else "")  # a run may unlink it
     runs[str(n)] = {"exit": code, "summary": summary, "paste_summary": paste, "timed_out": timed_out}
   return runs
+
+
+def run_mapped(command: str, cwd: Path, env: dict, deadline: float) -> dict:
+  """One behaviour map command run as `dod_runs` runs an item (1.3.1 design section 4.2): `/bin/sh -c` in `cwd`
+  with `env`, in its own process group killed on return and at `deadline`, its output (stdout and stderr) through
+  an unnamed temporary file. `{exit, summary, timed_out, out}`: `exit` None when the deadline cut it or left it
+  unstarted, `summary` the output's last non-blank line (None unstarted), `out` its whole output (`""` unstarted)."""
+  left = deadline - time.time()
+  if left <= 0:
+    return {"exit": None, "summary": None, "timed_out": True, "out": ""}
+  with tempfile.TemporaryFile() as sink:
+    p = subprocess.Popen(["/bin/sh", "-c", command], cwd=str(cwd), env=env, stdin=subprocess.DEVNULL,
+                         stdout=sink, stderr=subprocess.STDOUT, start_new_session=True)
+    try:
+      code, timed_out = p.wait(timeout=left), False
+      core.kill_group(p.pid)
+    except subprocess.TimeoutExpired:
+      core.kill_group(p.pid)
+      with contextlib.suppress(subprocess.TimeoutExpired):
+        p.wait(timeout=KILL_WAIT)
+      code, timed_out = None, True
+    sink.seek(0)
+    out = sink.read().decode("utf-8", errors="replace")
+  return {"exit": code, "summary": last_line(out), "timed_out": timed_out, "out": out}
+
+
+PUNCTUATION = "();<>|&"  # `shlex`'s `punctuation_chars=True` set
+BLANKS = " \t\r\n"
+
+
+def command_tokens(command: str) -> list:
+  """`(value, operator)` per token of `command`, split by `shlex.shlex(…, posix=True, punctuation_chars=True)` with
+  `commenters` empty: the values are `shlex`'s, and `operator` is true for a run of punctuation no quote or escape
+  holds (a quoted or escaped `;` or `&&` is an argument). `shlex` gives no such flag, so its posix quote rules are
+  read again here and the two readings compared; a disagreement, or a text `shlex` cannot split, is a ValueError."""
+  lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+  lexer.commenters, lexer.whitespace_split = "", True
+  values = list(lexer)
+  tokens, i, n = [], 0, len(command)
+  try:
+    while i < n:
+      if command[i] in BLANKS:
+        i += 1
+      elif command[i] in PUNCTUATION:
+        j = i
+        while j < n and command[j] in PUNCTUATION:
+          j += 1
+        tokens.append((command[i:j], True))
+        i = j
+      else:
+        value = []
+        while i < n and command[i] not in BLANKS and command[i] not in PUNCTUATION:
+          ch = command[i]
+          if ch == "'":  # every character literal to the closing quote
+            j = command.index("'", i + 1)
+            value.append(command[i + 1:j])
+            i = j + 1
+          elif ch == '"':  # a backslash escapes `"` and `\` alone
+            i += 1
+            while command[i] != '"':
+              step = 2 if command[i] == "\\" and command[i + 1] in '"\\' else 1
+              value.append(command[i + step - 1])
+              i += step
+            i += 1
+          elif ch == "\\":
+            value.append(command[i + 1])
+            i += 2
+          else:
+            value.append(ch)
+            i += 1
+        tokens.append(("".join(value), False))
+  except (IndexError, ValueError):
+    raise ValueError("the quote readings differ") from None
+  if [v for v, _ in tokens] != values:
+    raise ValueError("the quote readings differ")
+  return tokens
+
+
+def command_segments(command: str) -> list:
+  """The `&&` segments of `command`, each its token values; a ValueError for any other operator."""
+  segments = [[]]
+  for value, operator in command_tokens(command):
+    if operator and value == "&&":
+      segments.append([])
+    elif operator:  # `;`, `&`, `|`, `||`, `>`, `<`, `(`, `)` and their runs
+      raise ValueError(f"control operator {value}")
+    else:
+      segments[-1].append(value)
+  return segments
+
+
+def check_command(command: str, heads: set) -> str | None:
+  """Why a `### Behaviours` map command may not run, None when it may (1.3.1 design section 4.2, Admissible): split
+  by `shlex.shlex(…, posix=True, punctuation_chars=True)` with `commenters` empty, so a `#` hides nothing, its only
+  control operator `&&` (a quoted or escaped one is an argument); a backtick or `$(` anywhere in the raw text,
+  quoted or not, a line break, and a command `shlex` cannot split (an unclosed quote, a trailing backslash) are
+  refused; the first word of each `&&` segment must be in `heads`, the first words of the segments of the unit's
+  DoD `Run` items. An admitted command runs as `admitted_command`, its tokens re-quoted, never as its raw text."""
+  if "`" in command or "$(" in command:
+    return "a backtick or `$(`"
+  if "\n" in command or "\r" in command:
+    return "a line break"
+  try:
+    segments = command_segments(command)
+  except ValueError as e:
+    return f"unsplittable: {e}" if "control operator" not in str(e) else str(e)
+  for segment in segments:
+    if not segment:
+      return "an empty `&&` segment"
+    if segment[0] not in heads:
+      return f"{segment[0]} starts no DoD Run item"
+  return None
+
+
+def admitted_command(command: str) -> str:
+  """An admitted command as it runs: the tokens `check_command` saw, each `shlex.quote`d, joined per segment with
+  ` && `, so `/bin/sh` sees exactly those tokens whatever quoting it reads differently from `shlex` (bash's `$'…'`, a
+  quote nested in `"${…}"`): no expansion, glob or operator the check did not see."""
+  return " && ".join(" ".join(shlex.quote(v) for v in segment) for segment in command_segments(command))
+
+
+MAP_LINE_RE = re.compile(r"^(B\d+):[ \t]*(.*?)\s*$")  # a `### Behaviours` map line: `B<n>: <command>`
+HOLDS_RE = re.compile(r"^holds on the base\s+[—-]+\s*(\S.*)$")  # `B<n>: holds on the base — <evidence>`, no command
+HOLDS_CLAIM_RE = re.compile(r"^behaviour: B\d+ holds on the base \((.*)\)$")
+
+
+def behaviour_map(pr_body: str) -> list:
+  """`(id, command)` per `B<n>: <command>` line of the fence right under the PR body's `### Behaviours` heading."""
+  lines = pr_body.splitlines()
+  start = next((i for i, line in enumerate(lines) if line.strip() == "### Behaviours"), None)
+  if start is None:
+    return []
+  found, fenced = [], False
+  for line in lines[start + 1:]:
+    if line.strip().startswith("```"):
+      if fenced:
+        break
+      fenced = True
+    elif fenced and (m := MAP_LINE_RE.match(line.strip())):
+      found.append((m.group(1), m.group(2)))
+    elif not fenced and line.strip():
+      break  # a heading with no fence under it maps nothing
+  return found
+
+
+def shown_text(text: str, config: dict) -> str:
+  """Builder text in a claim, as a DoD claim carries it: ` | ` written ` ¦ `, then `review.mask`ed."""
+  return review.mask(text.replace(" | ", " ¦ "), config or {})
+
+
+def behaviour_lines(body: str, pr_body: str, config: dict = None) -> tuple:
+  """The map read against the unit (1.3.1 design section 4.2, Mapped and Admissible): `(entries, unmapped)`, an
+  entry per map line, `{id, command, stem, finding}` (`stem` the output files' name, `B<n>` or `B<n>-<k>` when
+  B<n> has several lines; `finding` the line's `(location, claim)` when it is not run, None when it is admitted),
+  and `unmapped` the `has no test` findings of the unit's behaviours no line names."""
+  items = body_mod.dod_items(body)
+  heads = {h for _, kind, cmd in items if kind == "run" for h in segment_heads(cmd)}
+  ids = [b for b, _ in body_mod.behaviours(body)]
+  marker = next((m for line in body.splitlines() if (m := body_mod.MARKER_RE.match(line))), None)
+  unit = marker.group(2) if marker else "the unit"
+  cap = 3 * int(((config or {}).get("units") or {}).get("max_steps") or 16)
+  lines = behaviour_map(pr_body)
+  several = {b for b, _ in lines if sum(1 for x, _ in lines if x == b) > 1}
+  order, entries = {}, []
+  for n, (b, command) in enumerate(lines, 1):
+    order[b] = order.get(b, 0) + 1
+    stem = f"{b}-{order[b]}" if b in several else b
+    shown = shown_text(command, config)
+    if b not in ids:
+      finding = (b, f"behaviour: {b} is not a behaviour of {unit}")
+    elif n > cap:
+      finding = (b, f"behaviour: {b} command refused (past the map cap of {cap} lines): {shown}")
+    elif (holds := HOLDS_RE.match(command)):  # a plan error the builder found: no command, raised already contested
+      finding = (b, f"behaviour: {b} holds on the base ({shown_text(holds.group(1), config)})")
+    elif (reason := check_command(command, heads)) is not None:  # a reason never holds `): `, so the first one ends it
+      finding = (b, f"behaviour: {b} command refused ({shown_text(reason, config).replace('): ', ') ')}): {shown}")
+    else:
+      finding = None
+    entries.append({"id": b, "command": command, "stem": stem, "finding": finding})
+  named = {b for b, _ in lines}
+  return entries, [(b, f"behaviour: {b} has no test") for b in ids if b not in named]
+
+
+def behaviour_findings(entries: list, unmapped: list, config: dict = None) -> list:
+  """The behaviour findings in map order, a line's own (not run) or its runs' (base, then head), then the unmapped
+  behaviours' `has no test`. A run's finding is located at its output file, `behaviour/<stem>-base.txt` or
+  `-head.txt`; a run the deadline left unstarted at `B<n>`. A base run exiting 0 `passes on the base`; a head run
+  exiting non-zero `fails on the head`, and a `pytest` run counting no passed test `ran no passing test`; a run the
+  deadline cut or left unstarted `timed out on the base|head`."""
+  found = []
+  for e in entries:
+    if e["finding"] is not None:
+      found.append(e["finding"])
+      continue
+    b, shown = e["id"], shown_text(e["command"], config)
+    for side in ("base", "head"):
+      run = e.get(side)
+      if run is None:
+        continue
+      at = b if run["summary"] is None else f"behaviour/{e['stem']}-{side}.txt"
+      if run["timed_out"]:
+        found.append((at, f"behaviour: {b} timed out on the {side} ({shown})"))
+      elif side == "base" and run["exit"] == 0:
+        found.append((at, f"behaviour: {b} passes on the base ({shown})"))
+      elif side == "head" and run["exit"] != 0:
+        found.append((at, f"behaviour: {b} fails on the head ({shown})"))
+      elif side == "head" and is_pytest(e["command"]) and (counts(run["out"]) or (0, 0))[0] == 0:
+        found.append((at, f"behaviour: {b} ran no passing test ({shown})"))
+  return found + unmapped
+
+
+COMMAND_FREE = ("has no test", "holds on the base", "is not a behaviour of")  # the kinds whose claim holds no command
+RUN_KINDS = ("passes on the base", "fails on the head", "ran no passing test", "timed out on the base", "timed out on the head")
+
+
+def behaviour_key(claim: str):
+  """A `behaviour:` claim's carry key (1.3.1 design section 4.2): `(B<n>, kind, command)`, the command as the claim
+  shows it (` ¦ ` rewritten and `review.mask`ed, as both a posted and a new claim carry it) and None for a
+  command-free kind; a refusal keyed on its command alone, never its reason (the text after the first `): `, which
+  no reason holds). None for any other claim."""
+  m = re.match(r"behaviour: (B\d+) (.*)$", claim)
+  if not m:
+    return None
+  b, rest = m.groups()
+  for kind in COMMAND_FREE:
+    if rest.startswith(kind):
+      return b, kind, None
+  for kind in RUN_KINDS:
+    if rest.startswith(f"{kind} (") and rest.endswith(")"):
+      return b, kind, rest[len(kind) + 2:-1]
+  if rest.startswith("command refused (") and "): " in rest:
+    return b, "command refused", rest.split("): ", 1)[1]
+  return None
+
+
+def upheld_behaviour_keys(rulings: list, links: dict, prior_behaviour: dict) -> set:
+  """The carry keys of the posted `behaviour:` fids an `upheld` ruling names, on the fid or down a copy's chain
+  (`links`): a `holds on the base` claim with one of them is no longer the builder's contest, the owner having
+  upheld it, so it goes back to the builder as a settled `dod-<n>` fid does (`collect` and `precheck` alike)."""
+  upheld = {f for r in rulings if r.kind == "upheld" for f in links_down(r.subject, links or {})}
+  return {key for fid, key in (prior_behaviour or {}).items() if fid in upheld}
+
+
+def is_pytest(command: str) -> bool:
+  """A `pytest` run: a token, in any `&&` segment, is `pytest` or ends in `/pytest` (`python3 -m pytest` counts)."""
+  lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+  lexer.commenters, lexer.whitespace_split = "", True
+  return any(t == "pytest" or t.endswith("/pytest") for t in lexer)
+
+
+def behaviour_runs(entries: list, worktree: Path, merge_base: str, head: str, gh: str, deadline: float, out_dir: Path) -> None:
+  """Each admitted entry's runs, set on it as `base` and `head` (`run_mapped`'s record): first every base run, in
+  a throwaway `git clone --shared` of `worktree` (through `core.run_git`, hook-free, no worktree registered, no
+  `origin`) under a fresh temporary directory, checked out at `merge_base` with every test file (`TEST_RE`) the
+  head adds or changes copied in, the directory removed whatever the outcome; then every head run in `worktree`.
+  `core.run_git` takes no timeout, so `deadline` decides only whether the clone starts; a base run it never
+  started is unstarted. Each run's whole output is written to `out_dir/<stem>-base.txt` or `-head.txt`."""
+  if not entries:
+    return
+  if time.time() < deadline:
+    with tempfile.TemporaryDirectory(prefix="superegm-behaviour-") as scratch:
+      tree = Path(scratch) / "tree"
+      core.run_git(["clone", "--quiet", "--shared", "--no-checkout", str(worktree), str(tree)], worktree)
+      core.run_git(["remote", "remove", "origin"], tree)
+      core.run_git(["checkout", "--quiet", "--detach", merge_base], tree)
+      tests = [p for p in core.run_git(["diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", merge_base, head],
+                                       worktree).split("\0") if p and TEST_RE.search(p)]
+      if tests:
+        core.run_git(["checkout", "--quiet", head, "--", *tests], tree)
+      env = run_env(gh, tree)
+      for e in entries:
+        e["base"] = kept_run(e, "base", tree, env, deadline, out_dir)
+  for e in entries:
+    e.setdefault("base", {"exit": None, "summary": None, "timed_out": True, "out": ""})  # the clone never started
+  env = run_env(gh, worktree)
+  for e in entries:
+    e["head"] = kept_run(e, "head", worktree, env, deadline, out_dir)
+
+
+def kept_run(entry: dict, side: str, cwd: Path, env: dict, deadline: float, out_dir: Path) -> dict:
+  """`run_mapped` of the entry's command as admitted (`admitted_command`), its whole output written to
+  `out_dir/<stem>-<side>.txt` when it started."""
+  run = run_mapped(admitted_command(entry["command"]), cwd, env, deadline)
+  if run["summary"] is not None:
+    core.atomic_write(out_dir / f"{entry['stem']}-{side}.txt", run["out"])
+  return run
 
 
 OPERATORS = ("==", " in ", "raises", "match=")  # a paired head line lacking one of its base line's is weakened
@@ -535,7 +823,8 @@ def collect(args, card):
   # the worktree's checks, shared with `precheck`: the files a run could edit (the foreman file, the round's record,
   # the worktree's git config) are held whole while the DoD `Run` items run
   checked, facts = worktree_checks(worktree, entry["merge_base"], entry["head"], text, scope, pr_body, rulings, contest_of,
-                                   {"dod": prior_dod, "delta": prior_delta, "scope": prior_scope, "tdd": prior_tdd},
+                                   {"dod": prior_dod, "delta": prior_delta, "scope": prior_scope, "tdd": prior_tdd,
+                                    "behaviour": settled["behaviour"]},
                                    deadline=deadline, out_dir=r / "dod", config=handoff.config, times=ruling_times(comments, recorded_times(data)),
                                    hold=[st.path("foreman", unit)] + ([st.path("reviews", rid, f"round-{n}.json")] if rid else []))
   commits, present, delta, runs, texts = (facts[k] for k in ("commits", "present", "delta", "runs", "texts"))
@@ -551,8 +840,11 @@ def collect(args, card):
                                       handoff.state["units"][unit].get("number"), runs=runs, prior_dod=prior_dod, present=present,
                                       delta=delta, prior_delta=prior_delta, texts=texts, config=handoff.config, held=holds,
                                       open_prior=open_of(last), deferred=followup_fids, consumed=consumed_comments(data),
-                                      checked=checked, specs=specs)
+                                      checked=checked, specs=specs, prior_behaviour=settled["behaviour"])
+  raised = [line.split(" | ", 1)[0] for line in lines]
   lines, slots, contested = carry(lines, contested, last, prior, contest_of, rulings)
+  kept_ids = {fid: slot["id"] for fid, slot in zip(raised, slots) if slot}  # a carried line keeps its earlier id, and so does its contest
+  contested = [{**entry, "fid": kept_ids.get(entry["fid"], entry["fid"])} for entry in contested]
   entry.update(dod_runs=runs, test_delta=delta)
   findings = r / "foreman.findings"
   core.atomic_write(findings, "".join(line + "\n" for line in lines))
@@ -669,7 +961,8 @@ def foreman_findings(round_n: int, ci_verdict: str, body: str, scope: list, work
                      issue_number: int = None, runs: dict = None, prior_dod: dict = None, present: set = None,
                      delta: list = None, prior_delta: dict = None, texts: dict = None, config: dict = None,
                      held: dict = None, open_prior: set = frozenset(), deferred: list = (),
-                     consumed: frozenset = frozenset(), checked: list = None, specs: list = ()) -> tuple:
+                     consumed: frozenset = frozenset(), checked: list = None, specs: list = (),
+                     prior_behaviour: dict = None) -> tuple:
   """The foreman's high findings of spec section 11 in this order, which numbers the `foreman-<r>-<k>` ids: CI,
   the DoD items' fenced-output and `Exists` checks, the `dod-<n>` re-runs, the `test-delta:` entries, scope,
   tdd-order, deviations, the foreman's spec findings, contested, upheld, unreplied external; and `builder_contested[]` for the contested ones.
@@ -735,6 +1028,10 @@ def foreman_findings(round_n: int, ci_verdict: str, body: str, scope: list, work
                                 config=config, present=present, delta=delta, times=ruling_times(comments, recorded_at or {}),
                                 prior={"dod": prior_dod, "delta": prior_delta, "scope": prior_scope, "tdd": prior_tdd})
   found += checked
+  upheld = upheld_behaviour_keys(rulings, links, prior_behaviour)
+  for i, (_, claim) in enumerate(found, 1):  # a `holds on the base` map line is raised already contested by the builder,
+    if (holds := HOLDS_CLAIM_RE.match(claim)) and behaviour_key(claim) not in upheld:  # but never once upheld
+      contested.append({"fid": f"foreman-{round_n}-{i}", "reason": holds.group(1)})
   ruled = {int(r.subject) for r in rulings if r.kind == "option" and r.subject.isdigit()}
   for c in comments:  # every `**Deviation**` heading a comment folds; one ruling naming the comment rules them all
     for line in c["body"].splitlines():
@@ -881,8 +1178,9 @@ def posted_findings(st, rid, rounds: list) -> dict:
   failure and `dod` its item number (a ruled one stays ruled in every later round), `delta` its `test_delta` entry
   in each posted round holding it, `(posted_at, entry)` in round order (a carried copy picks up a later entry; a
   settlement binds the one it ruled on, `bound_entry`), `links` the fid a contest or carried copy names (a reply
-  may answer under it); `disposed` the copies with a disposition (a settled copy settles what it carries)."""
-  out = {"scope": {}, "tdd": {}, "dod": {}, "delta": {}, "links": {}, "disposed": set()}
+  may answer under it); `disposed` the copies with a disposition (a settled copy settles what it carries);
+  `behaviour` each `behaviour:` fid's carry key (`behaviour_key`), the key a ruling on it waives."""
+  out = {"scope": {}, "tdd": {}, "dod": {}, "delta": {}, "links": {}, "disposed": set(), "behaviour": {}}
   for e in rounds or []:
     if e.get("phase") != "posted":
       continue
@@ -897,6 +1195,8 @@ def posted_findings(st, rid, rounds: list) -> dict:
         out["tdd"][f["id"]] = f["claim"].removeprefix("tdd-order: ")
       if (m := re.match(r"dod-(\d+): ", f["claim"])):
         out["dod"][f["id"]] = int(m.group(1))
+      if (key := behaviour_key(f["claim"])) is not None:
+        out["behaviour"][f["id"]] = key
       if (m := re.match(r"(?:contested|unreplied) (\S+):", f["claim"])):
         out["links"][f["id"]] = m.group(1)
         if f.get("disposition") is not None:
@@ -906,11 +1206,12 @@ def posted_findings(st, rid, rounds: list) -> dict:
 
 def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope: list, pr_body: str, rulings: list,
                     links: dict, prior: dict, deadline: float = None, out_dir: Path = None, gh: str = None,
-                    hold=(), config: dict = None, times: dict = None) -> tuple:
+                    hold=(), config: dict = None, times: dict = None, behaviour_dir: Path = None) -> tuple:
   """The foreman's checks that need only the worktree, the one function `collect` and `precheck` both call
   (spec section 6.3): the changed paths, commits, `Exists` paths and test delta are read, the DoD `Run` items whose
   output `pr_body` pastes run (`dod_runs`, outputs under `out_dir`; none when it is None) with the worktree's git
-  config and every `hold` path held whole and written back, then `worktree_findings` reads them, with the rulings'
+  config and every `hold` path held whole and written back, then the behaviour map's admitted commands in the same
+  hold (`behaviour_runs`, outputs under `behaviour_dir`, by default `behaviour/` beside `out_dir`), then `worktree_findings` reads them, with the rulings'
   times (`times`, `ruling_times`: both callers pass the same, so a settlement binds the same entry). Returns
   `(found, facts)`: `(location, claim)` per finding and `{changed, commits, present, delta, runs, texts, pasted}`."""
   # NUL-separated: a Scope path may hold a space, and a quoted or split name would be reported outside Scope
@@ -919,15 +1220,23 @@ def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope
   items = body_mod.dod_items(body)
   present = {path for _, kind, path in items if kind == "exists" and (worktree / path).exists()}
   named = {test_path for _, test_path, _ in body_mod.step_paths(body) if test_path}
+  if body_mod.form(body) == "1.3.1":  # the Scope paths that read as files (a `.` in the last segment), never a directory (1.3.1 design section 4.3)
+    named = {path for path in scope if "." in path.rstrip("/").rsplit("/", 1)[-1]}
   delta = test_delta(*delta_files(worktree, merge_base, head, commits, named), named)
   pasted = {int(m.group(1)): m.group(2) for m in DOD_RESULT_RE.finditer(pr_body)}
   runs, texts = {}, {}
+  # the behaviour gate is a 1.3.1 body's alone: a 1.3.0 body's PR body map, if any, is read as in 1.3, not at all
+  entries, unmapped = behaviour_lines(body, pr_body, config) if body_mod.form(body) == "1.3.1" else ([], [])
   if out_dir is not None:  # every input is read; the files a run could edit are held whole, then the `Run` items run
     git_config = worktree / core.run_git(["rev-parse", "--git-common-dir"], worktree).strip() / "config"
     held = {path: path.read_bytes() if path.is_file() else None for path in [*hold, git_config]}
+    gh = gh or shutil.which("gh") or "gh"
     try:
       runs = dod_runs([(i, cmd, last_line(pasted[i])) for i, kind, cmd in items if kind == "run" and i in pasted], worktree,
-                      run_env(gh or shutil.which("gh") or "gh", worktree), deadline, out_dir)
+                      run_env(gh, worktree), deadline, out_dir)
+      # then the behaviour map's admitted commands, in the same hold and under the same deadline (1.3.1 design section 4.2)
+      behaviour_runs([e for e in entries if e["finding"] is None], worktree, merge_base, head, gh, deadline,
+                     behaviour_dir or out_dir.parent / "behaviour")
     finally:  # written back whole when a run changed them: an edit a run made to them is overwritten, nothing else is
       for path, raw in held.items():
         if raw is None:
@@ -937,18 +1246,19 @@ def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope
     out = lambda i: out_dir / f"{i}.out"
     texts = {int(i): (out(i).read_text(encoding="utf-8", errors="replace") if out(i).is_file() else "", pasted[int(i)])
              for i in runs}  # each side's whole text: its last count line is compared, not its last line
+  behaviours = behaviour_findings(entries, unmapped, config)
   found = worktree_findings(body, scope, worktree, changed, pr_body, commits, rulings, links, runs=runs, texts=texts,
-                            config=config, present=present, delta=delta, prior=prior, times=times)
+                            config=config, present=present, delta=delta, prior=prior, times=times, behaviours=behaviours)
   return found, {"changed": changed, "commits": commits, "present": present, "delta": delta, "runs": runs,
                  "texts": texts, "pasted": pasted}
 
 
 def worktree_findings(body: str, scope: list, worktree: Path, changed: list, pr_body: str, commits: list, rulings: list,
                       links: dict, runs: dict = None, texts: dict = None, config: dict = None, present: set = None,
-                      delta: list = None, prior: dict = None, times: dict = None) -> list:
+                      delta: list = None, prior: dict = None, times: dict = None, behaviours: list = ()) -> list:
   """`(location, claim)` per worktree finding in the foreman's order: the fenced-output and `Exists` checks, the
   `dod-<n>` re-runs, the `test-delta:` entries (`delta` trimmed in place of what an owner's ruling allows), scope,
-  tdd-order. `prior` holds the posted rounds' fids: `dod` (to item number), `delta` (to its posted entries), `scope`
+  tdd-order, then the behaviour gate's `behaviour:` findings (`behaviours`, 1.3.1 design section 4.2). `prior` holds the posted rounds' fids: `dod` (to item number), `delta` (to its posted entries), `scope`
   (to its path), `tdd` (to its failure); `links` the contest links a ruling on a copy follows back to the original;
   `times` each ruling's time by comment id (`ruling_times`), which binds a test-delta settlement to its entry."""
   prior, links, found = prior or {}, links or {}, []
@@ -998,6 +1308,10 @@ def worktree_findings(body: str, scope: list, worktree: Path, changed: list, pr_
       continue
     step = re.match(r"S(\d+):", failure) or re.search(r"test\(S(\d+)\)", failure)
     found.append((tests.get(int(step.group(1)), "tests/") if step else "tests/", f"tdd-order: {failure}"))
+  # a behaviour finding takes a `dod-<n>` finding's route: an overrule or allowance of a posted `behaviour:` fid (a
+  # contest's copy followed back to it) waives its key, the behaviour id, the kind and the command as written
+  waived = {key for fid, key in (prior.get("behaviour") or {}).items() if fid in overruled | allowed}
+  found += [(location, claim) for location, claim in behaviours if behaviour_key(claim) not in waived]
   return found
 
 
@@ -1035,8 +1349,8 @@ def carry(lines: list, contested: list, last: dict, prior, contest_of: dict, rul
       contests.append({**f, "carried_from": prior})
       contested = contested + [bc[f["id"]]]
   same = {}  # each earlier finding matches at most once, in order: two alike keep their two ids
-  for f in prev:
-    if f["id"] not in bc and not f["claim"].startswith("contested "):
+  for f in prev:  # a `holds on the base` finding is the foreman's own though its round's contest names it (U123)
+    if (f["id"] not in bc or HOLDS_CLAIM_RE.match(f["claim"])) and not f["claim"].startswith("contested "):
       same.setdefault((f["location"], f["claim"]), []).append(f)
   for line in lines:
     _, _, location, _, claim = line.split(" | ", 4)
