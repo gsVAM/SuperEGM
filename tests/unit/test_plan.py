@@ -593,16 +593,16 @@ def test_scan_numbers_and_warnings(world, old, new, key, limit):
   assert numbers["warnings"] == [f"{key} {numbers[key]:,} > {limit}"]
 
 
-RULES = ("the test's signature", "its assertions with the spec's exact values",
-         "a full test body appears only for an algorithm or data the assertions do not determine",
-         "one sentence", "never restates what the test asserts", "one parametrized Step, never one Step per rule",
-         "the test is the table", "make the table hold",
-         "pytest <test path>::<test name> -q", "pytest <test path> -k <test name> -q", "test(S<n>): <test name>")
+GOOD = ("one observable outcome", "two builders would write tests that agree", "the spec line it comes from",
+        "writes no test and no implementation", "`conftest.py`", "changes what that file pins",
+        "at least one `Run` item that runs the unit's own tests")
+GONE = ("test(S<n>): <test name>", "pytest <test path>::<test name> -q", "pytest <test path> -k <test name> -q",
+        "the test is the table")
 
 
-@pytest.mark.parametrize("path,needle", [(p, n) for p in ("skills/plan/SKILL.md", "skills/plan/references/writing_plans.md") for n in RULES])
+@pytest.mark.parametrize("path,needle", [(p, n) for p in ("skills/plan/SKILL.md", "skills/plan/references/writing_plans.md") for n in GOOD])
 def test_drafting_rules_in_the_plan_skill_and_writing_plans(path, needle):
-  assert needle in (ROOT / path).read_text(encoding="utf-8"), f"{path} lacks {needle!r}"
+  assert needle in " ".join((ROOT / path).read_text(encoding="utf-8").split()), f"{path} lacks {needle!r}"
 
 
 @pytest.mark.parametrize("issue, named, message", [
@@ -907,3 +907,12 @@ def test_handoff_plan_describes_the_1_3_1_unit(needle, present):
   # §3.1: handoff_plan.md describes the 1.3.1 unit alone
   text = " ".join((ROOT / "skills/plan/references/handoff_plan.md").read_text(encoding="utf-8").split())
   assert (needle in text) is present, needle
+
+
+@pytest.mark.parametrize("path", ["skills/plan/SKILL.md", "skills/plan/references/writing_plans.md",
+                                  "skills/plan/references/handoff_plan.md"])
+def test_plan_docs_say_what_a_good_behaviour_is(path):
+  # §3.3: a good behaviour, no test or implementation in a plan, the Scope's test files; no Step form left
+  text = " ".join((ROOT / path).read_text(encoding="utf-8").split())
+  assert all(n in text for n in GOOD), path
+  assert not any(n in text for n in GONE), path
