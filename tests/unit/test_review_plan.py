@@ -386,3 +386,10 @@ def test_proportion_asks_question_11_of_a_1_3_1_body(needle):
     # (Q11, TIER_CHECK); text: proportion.md, whitespace folded
     text = " ".join(PROPORTION.read_text(encoding="utf-8").split())
     assert needle in text, needle
+
+
+def test_review_plan_dispatches_proportion_by_form():
+    # §3.3: the proportion dispatch asks question 11 of a 1.3.1 body's behaviours; item3: SKILL.md's Step 2 item 3, whitespace folded
+    step2 = SKILL.read_text(encoding="utf-8").split("## Step 2: dispatch", 1)[1].split("## Step 3", 1)[0]
+    item3 = " ".join(step2.split("\n3. Per due unit, one `proportion`", 1)[1].split("\n4. One `set`", 1)[0].split())
+    assert "1.3.1" in item3 and "behaviours" in item3
