@@ -313,18 +313,54 @@ def ordinary_source(path: str) -> bool:
   return pieces[0] not in CONFIG_NAMES | {"setuptests"} and not {"conf", "config", "setup"} & set(pieces[1:])
 
 
-def fix_lines(body: str, scope: list, pr_body: str, changed: list) -> list:
+def open_scopes(handoff, unit: str) -> list:
+  """Section 5's exclusion 1, its inputs: `(owner, scope paths, own)` per open unit of an open handoff in the store
+  but `unit`. A unit is open unless its handoff's saved status reads it landed (`report.unit_view(…)["landed"]`, the
+  one reader of the saved status; a stale or absent record counts it open): this handoff's units from its plan, named
+  `<unit>`; each other handoff not closed (`closed_at` in its row or its `state.json`), walked as
+  `launch_builder.other_holders` walks them, through its `handoff_units.json`, named `<handoff>/<unit>`."""
+  from superegm.report import unit_view  # the one reader of the saved status
+  out = [(uid, [path for path, _ in u.scope], True) for uid, u in handoff.plan.units.items()
+         if uid != unit and not unit_view(handoff.state, uid)["landed"]]
+  for row in core.handoffs(handoff.store.root):
+    hid = row.get("id")
+    if not hid or hid == handoff.handoff_id or row.get("closed_at"):
+      continue
+    hs = core.handoff_store(handoff.store, hid)
+    units_path, state_path = hs.path("units"), hs.path("state")
+    if not units_path.is_file():
+      continue
+    state = json.loads(core.read_text(state_path)) if state_path.is_file() else {}
+    if state.get("closed_at"):
+      continue
+    for uid, v in sorted((json.loads(core.read_text(units_path)).get("units") or {}).items()):
+      if not unit_view(state, uid)["landed"]:
+        out.append((f"{hid}/{uid}", [s.get("path") or "" for s in (v or {}).get("scope") or []], False))
+  return out
+
+
+def owner_reason(path: str, owners: list):
+  """The open-unit exclusion's reason for `path` (`open_scopes`' entries), None when no open unit's Scope holds it."""
+  for owner, paths, own in owners or ():
+    if any(s and (path == s or path.startswith(s.rstrip("/") + "/")) for s in paths):
+      return (f"in {owner}'s Scope; post the bug to the message board" if own
+              else f"in {owner}'s Scope; name it in your status comment")
+  return None
+
+
+def fix_lines(body: str, scope: list, pr_body: str, changed: list, owners: list = ()) -> list:
   """The `### Fixes` lines read against the unit and the change (1.3.1 design section 5): an entry per declared
   path outside the planned Scope that the pull request changes, `{path, command, stem, reason}`, `reason` the
-  excluded path's Scope finding reason, None for a path the fix route takes. A line whose path is inside the
-  planned Scope or unchanged declares nothing; a path's second line is ignored."""
+  excluded path's Scope finding reason, the first that applies of an open unit's Scope (`owners`, `open_scopes`)
+  and not ordinary source, None for a path the fix route takes. A line whose path is inside the planned Scope or
+  unchanged declares nothing; a path's second line is ignored."""
   in_scope = lambda path: any(path == s or path.startswith(s.rstrip("/") + "/") for s in scope)
   entries, seen = [], set()
   for n, (path, command) in enumerate(fixes_map(pr_body), 1):
     if path in seen or in_scope(path) or path not in changed:
       continue
     seen.add(path)
-    reason = None if ordinary_source(path) else NOT_SOURCE
+    reason = owner_reason(path, owners) or (None if ordinary_source(path) else NOT_SOURCE)
     entries.append({"path": path, "command": command, "stem": f"F{n}", "reason": reason})
   return entries
 
@@ -894,6 +930,7 @@ def collect(args, card):
                                    {"dod": prior_dod, "delta": prior_delta, "scope": prior_scope, "tdd": prior_tdd,
                                     "behaviour": settled["behaviour"]},
                                    deadline=deadline, out_dir=r / "dod", config=handoff.config, times=ruling_times(comments, recorded_times(data)),
+                                   owners=open_scopes(handoff, unit),
                                    hold=[st.path("foreman", unit)] + ([st.path("reviews", rid, f"round-{n}.json")] if rid else []))
   commits, present, delta, runs, texts = (facts[k] for k in ("commits", "present", "delta", "runs", "texts"))
   for i, run in runs.items():
@@ -1275,7 +1312,7 @@ def posted_findings(st, rid, rounds: list) -> dict:
 def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope: list, pr_body: str, rulings: list,
                     links: dict, prior: dict, deadline: float = None, out_dir: Path = None, gh: str = None,
                     hold=(), config: dict = None, times: dict = None, behaviour_dir: Path = None,
-                    fix_dir: Path = None) -> tuple:
+                    fix_dir: Path = None, owners: list = ()) -> tuple:
   """The foreman's checks that need only the worktree, the one function `collect` and `precheck` both call
   (spec section 6.3): the changed paths, commits, `Exists` paths and test delta are read, the DoD `Run` items whose
   output `pr_body` pastes run (`dod_runs`, outputs under `out_dir`; none when it is None) with the worktree's git
@@ -1297,7 +1334,7 @@ def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope
   # the behaviour gate is a 1.3.1 body's alone: a 1.3.0 body's PR body map, if any, is read as in 1.3, not at all
   entries, unmapped = behaviour_lines(body, pr_body, config) if body_mod.form(body) == "1.3.1" else ([], [])
   # so is the `### Fixes` route (1.3.1 design section 5): a 1.3.0 body's section is ignored
-  fixes = fix_lines(body, scope, pr_body, changed) if body_mod.form(body) == "1.3.1" else []
+  fixes = fix_lines(body, scope, pr_body, changed, owners) if body_mod.form(body) == "1.3.1" else []
   if out_dir is not None:  # every input is read; the files a run could edit are held whole, then the `Run` items run
     git_config = worktree / core.run_git(["rev-parse", "--git-common-dir"], worktree).strip() / "config"
     held = {path: path.read_bytes() if path.is_file() else None for path in [*hold, git_config]}

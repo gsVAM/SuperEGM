@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: the builder's precheck of spec section 6.3 (U67); the rulings' times passed to `worktree_checks` as `collect` passes them, so a test-delta settlement binds the same entry (U102, 1.3 design section 3.5); the behaviour gate's run outputs kept as a DoD run's are, and a `holds on the base` map line listed as expected and not counted (U123, 1.3.1 design section 4.2).
+# Added by SuperEGM (gsVAM), 2026: the builder's precheck of spec section 6.3 (U67); the rulings' times passed to `worktree_checks` as `collect` passes them, so a test-delta settlement binds the same entry (U102, 1.3 design section 3.5); the behaviour gate's run outputs kept as a DoD run's are, and a `holds on the base` map line listed as expected and not counted (U123, 1.3.1 design section 4.2); the `### Fixes` route's open units passed as `collect` passes them, and a fix run's output kept as a behaviour run's is (U124, 1.3.1 design section 5).
 
 """superegm precheck: the foreman's checks that need only the worktree, run by the builder in its own worktree
 before every push: each DoD item's fenced output and `Run` command, the test delta, the scope check and the
@@ -85,7 +85,8 @@ def run(args):
       found, _ = collect.worktree_checks(tree, merge_base, head, body, scope, pr_body, rulings, prior["links"], prior,
                                          deadline=deadline, out_dir=out_dir, config=handoff.config,  # `collect`'s own
                                          times=collect.ruling_times(comments, collect.recorded_times(data)),  # its ruling times too
-                                         behaviour_dir=out_dir / "behaviour")  # each behaviour run's output, kept beside the DoD ones
+                                         behaviour_dir=out_dir / "behaviour",  # each behaviour run's output, kept beside the DoD ones
+                                         owners=collect.open_scopes(handoff, unit))  # the open units `collect` reads
   except BaseException:
     shutil.rmtree(out_dir, ignore_errors=True)
     raise
