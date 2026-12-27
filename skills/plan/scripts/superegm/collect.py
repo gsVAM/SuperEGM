@@ -349,15 +349,18 @@ def owner_reason(path: str, owners: list):
   return None
 
 
-def fix_lines(body: str, scope: list, pr_body: str, statuses: dict, owners: list = ()) -> list:
+def fix_lines(body: str, scope: list, pr_body: str, statuses: dict, owners: list = (), config: dict = None) -> list:
   """The `### Fixes` lines read against the unit and the change (1.3.1 design section 5): an entry per declared
-  path outside the planned Scope that the pull request changes, `{path, command, stem, reason}`, `reason` the
+  path outside the planned Scope that the pull request changes, `{path, command, stem, reason, finding}`, `reason` the
   excluded path's Scope finding reason, the first that applies of an open unit's Scope (`owners`, `open_scopes`),
-  not ordinary source, and created or deleted, None for a path the fix route takes. `statuses` maps each changed
+  not ordinary source, and created or deleted, None for a path the fix route takes; `finding` a routed line's
+  `command refused` finding (past the cap of `FIX_CAP` lines, or by `check_command` against the unit's DoD `Run`
+  heads), None when its command runs. `statuses` maps each changed
   path to its status letter in one `git diff --no-renames --name-status` against the merge base, so a renamed path
   reads as deleted, never as unchanged. A line whose path is inside the planned Scope or unchanged declares nothing;
-  a path's second line is ignored."""
+  a path's second line is ignored. Every path and command is shown as `shown_text` shows builder text."""
   in_scope = lambda path: any(path == s or path.startswith(s.rstrip("/") + "/") for s in scope)
+  heads = {h for _, kind, cmd in body_mod.dod_items(body) if kind == "run" for h in segment_heads(cmd)}
   entries, seen = [], set()
   for n, (path, command) in enumerate(fixes_map(pr_body), 1):
     if path in seen or in_scope(path) or path not in statuses:
@@ -365,19 +368,74 @@ def fix_lines(body: str, scope: list, pr_body: str, statuses: dict, owners: list
     seen.add(path)
     reason = owner_reason(path, owners) or (NOT_SOURCE if not ordinary_source(path) else
                                            CREATED_OR_DELETED if statuses[path][:1] in ("A", "D") else None)
-    entries.append({"path": path, "command": command, "stem": f"F{n}", "reason": reason})
+    finding, at, shown = None, shown_text(path, config), shown_text(command, config)
+    if reason is None and n > FIX_CAP:  # §4.2 step 2, as for a behaviour: refused, not run, located at the path
+      finding = (at, f"fix: {at} command refused (past the fixes cap of {FIX_CAP} lines): {shown}")
+    elif reason is None and (refused := check_command(command, heads)) is not None:
+      finding = (at, f"fix: {at} command refused ({shown_text(refused, config).replace('): ', ') ')}): {shown}")
+    entries.append({"path": path, "command": command, "stem": f"F{n}", "reason": reason, "finding": finding})
   return entries
 
 
-def fix_runs(entries: list, worktree: Path, gh: str, deadline: float, out_dir: Path) -> None:
-  """Each routed fix's command (an entry without a `reason`) run on the head in `worktree`, set on it as `head`, its
-  output written to `out_dir/<stem>-head.txt`."""
-  routed = [e for e in entries if e["reason"] is None]
-  if not routed:
+def fix_runs(entries: list, worktree: Path, merge_base: str, head: str, gh: str, deadline: float, out_dir: Path) -> None:
+  """Each admitted fix's runs (an entry with no `reason` and no `finding`), set on it as `head` and `restored`
+  (`run_mapped`'s record): first every head run in `worktree`, then each restored run in a throwaway
+  `git clone --shared` of `worktree` (through `core.run_git`, hook-free, no worktree registered, no `origin`) under a
+  fresh temporary directory, checked out at `head` with only the declared path checked out from `merge_base`, the
+  directory removed whatever the outcome (§5, replacing §4.2's step 3). A run the deadline left unstarted is
+  unstarted. Each run's whole output is written to `out_dir/<stem>-head.txt` or `-restored.txt`."""
+  admitted = [e for e in entries if e["reason"] is None and e["finding"] is None]
+  if not admitted:
     return
   env = run_env(gh, worktree)
-  for e in routed:
+  for e in admitted:
     e["head"] = kept_run(e, "head", worktree, env, deadline, out_dir)
+  for e in admitted:
+    if time.time() >= deadline:
+      e["restored"] = {"exit": None, "summary": None, "timed_out": True, "out": ""}
+      continue
+    with tempfile.TemporaryDirectory(prefix="superegm-fix-") as scratch:
+      tree = Path(scratch) / "tree"
+      core.run_git(["clone", "--quiet", "--shared", "--no-checkout", str(worktree), str(tree)], worktree)
+      core.run_git(["remote", "remove", "origin"], tree)
+      core.run_git(["checkout", "--quiet", "--detach", head], tree)
+      core.run_git(["checkout", "--quiet", merge_base, "--", f":(literal){e['path']}"], tree)
+      e["restored"] = kept_run(e, "restored", tree, run_env(gh, tree), deadline, out_dir)
+
+
+FIX_RUN_KINDS = ("passes with the file restored", "timed out with the file restored", "fails on the head",
+                 "ran no passing test", "timed out on the head")
+
+
+def fix_findings(entries: list, config: dict = None) -> list:
+  """The `fix:` findings in `### Fixes` order (1.3.1 design section 5), a routed line's own (refused, not run) or its
+  runs' (restored, then head), each with its path in place of a behaviour id: a restored run exiting 0 `passes with
+  the file restored`, a head run exiting non-zero `fails on the head`, a `pytest` head run counting no passed test
+  `ran no passing test`, a run the deadline cut or left unstarted `timed out with the file restored|on the head`. A
+  run's finding is located at its output file, `fix/<stem>-restored.txt` or `-head.txt`, an unstarted one at the
+  path. An excluded path's entry raises nothing here: its Scope finding is its one finding."""
+  found = []
+  for e in entries:
+    if e["reason"] is not None:
+      continue
+    if e["finding"] is not None:
+      found.append(e["finding"])
+      continue
+    at, shown = shown_text(e["path"], config), shown_text(e["command"], config)
+    for side, label in (("restored", "with the file restored"), ("head", "on the head")):
+      run = e.get(side)
+      if run is None:
+        continue
+      where_at = at if run["summary"] is None else f"fix/{e['stem']}-{side}.txt"
+      if run["timed_out"]:
+        found.append((where_at, f"fix: {at} timed out {label} ({shown})"))
+      elif side == "restored" and run["exit"] == 0:
+        found.append((where_at, f"fix: {at} passes with the file restored ({shown})"))
+      elif side == "head" and run["exit"] != 0:
+        found.append((where_at, f"fix: {at} fails on the head ({shown})"))
+      elif side == "head" and is_pytest(e["command"]) and (counts(run["out"]) or (0, 0))[0] == 0:
+        found.append((where_at, f"fix: {at} ran no passing test ({shown})"))
+  return found
 
 
 def shown_text(text: str, config: dict) -> str:
@@ -1321,7 +1379,9 @@ def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope
   (spec section 6.3): the changed paths, commits, `Exists` paths and test delta are read, the DoD `Run` items whose
   output `pr_body` pastes run (`dod_runs`, outputs under `out_dir`; none when it is None) with the worktree's git
   config and every `hold` path held whole and written back, then the behaviour map's admitted commands in the same
-  hold (`behaviour_runs`, outputs under `behaviour_dir`, by default `behaviour/` beside `out_dir`), then `worktree_findings` reads them, with the rulings'
+  hold (`behaviour_runs`, outputs under `behaviour_dir`, by default `behaviour/` beside `out_dir`), then a 1.3.1 body's
+  `### Fixes` commands (`fix_runs`, outputs under `fix_dir`, by default `fix/` beside `out_dir`; `owners`, `open_scopes`'
+  open units, the exclusion both callers read the same way), then `worktree_findings` reads them, with the rulings'
   times (`times`, `ruling_times`: both callers pass the same, so a settlement binds the same entry). Returns
   `(found, facts)`: `(location, claim)` per finding and `{changed, commits, present, delta, runs, texts, pasted}`."""
   # NUL-separated: a Scope path may hold a space, and a quoted or split name would be reported outside Scope
@@ -1342,7 +1402,7 @@ def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope
   if body_mod.form(body) == "1.3.1":
     statuses = {paths[0]: status for status, paths in name_status(
         core.run_git(["diff", "--no-renames", "--name-status", "-z", merge_base, "HEAD"], worktree))}
-    fixes = fix_lines(body, scope, pr_body, statuses, owners)
+    fixes = fix_lines(body, scope, pr_body, statuses, owners, config)
   if out_dir is not None:  # every input is read; the files a run could edit are held whole, then the `Run` items run
     git_config = worktree / core.run_git(["rev-parse", "--git-common-dir"], worktree).strip() / "config"
     held = {path: path.read_bytes() if path.is_file() else None for path in [*hold, git_config]}
@@ -1353,7 +1413,7 @@ def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope
       # then the behaviour map's admitted commands, in the same hold and under the same deadline (1.3.1 design section 4.2)
       behaviour_runs([e for e in entries if e["finding"] is None], worktree, merge_base, head, gh, deadline,
                      behaviour_dir or out_dir.parent / "behaviour")
-      fix_runs(fixes, worktree, gh, deadline, fix_dir or out_dir.parent / "fix")  # then the fixes', in the same hold
+      fix_runs(fixes, worktree, merge_base, head, gh, deadline, fix_dir or out_dir.parent / "fix")  # then the fixes', in the same hold
     finally:  # written back whole when a run changed them: an edit a run made to them is overwritten, nothing else is
       for path, raw in held.items():
         if raw is None:
@@ -1377,7 +1437,8 @@ def worktree_findings(body: str, scope: list, worktree: Path, changed: list, pr_
                       fixes: list = ()) -> list:
   """`(location, claim)` per worktree finding in the foreman's order: the fenced-output and `Exists` checks, the
   `dod-<n>` re-runs, the `test-delta:` entries (`delta` trimmed in place of what an owner's ruling allows), scope,
-  tdd-order, then the behaviour gate's `behaviour:` findings (`behaviours`, 1.3.1 design section 4.2). `prior` holds the posted rounds' fids: `dod` (to item number), `delta` (to its posted entries), `scope`
+  tdd-order, then the behaviour gate's `behaviour:` findings (`behaviours`, 1.3.1 design section 4.2), then the `fix:`
+  findings of the `### Fixes` route (`fixes`, `fix_lines`' entries with their runs, section 5). `prior` holds the posted rounds' fids: `dod` (to item number), `delta` (to its posted entries), `scope`
   (to its path), `tdd` (to its failure); `links` the contest links a ruling on a copy follows back to the original;
   `times` each ruling's time by comment id (`ruling_times`), which binds a test-delta settlement to its entry."""
   prior, links, found = prior or {}, links or {}, []
@@ -1436,6 +1497,7 @@ def worktree_findings(body: str, scope: list, worktree: Path, changed: list, pr_
   # contest's copy followed back to it) waives its key, the behaviour id, the kind and the command as written
   waived = {key for fid, key in (prior.get("behaviour") or {}).items() if fid in overruled | allowed}
   found += [(location, claim) for location, claim in behaviours if behaviour_key(claim) not in waived]
+  found += fix_findings(fixes, config)  # then the fix findings, one order for `collect` and `precheck` (§4.2)
   return found
 
 
