@@ -358,20 +358,19 @@ def fix_lines(body: str, scope: list, pr_body: str, statuses: dict, owners: list
   heads), None when its command runs. `statuses` maps each changed
   path to its status letter in one `git diff --no-renames --name-status` against the merge base, so a renamed path
   reads as deleted, never as unchanged. A line whose path is inside the planned Scope or unchanged declares nothing;
-  a path's second line is ignored; a unit with no DoD `Run` item, or whose Scope names no test file as a file,
-  declares no fix at all (every line declares nothing), and a command that names none of the test files its Scope
-  names is refused: the fix's test lives in a test file inside the unit's Scope. Every path and command is shown as
-  `shown_text` shows builder text."""
+  each other line is its own entry, a path declared twice checked once per line, every line counting toward the cap;
+  a unit with no DoD `Run` item, or whose Scope names no test file as a file, declares no fix at all (every line
+  declares nothing). A command is admitted by `check_command` alone: whether its test lives in a Scope test file is
+  the reviewers' to judge (§4.4). Every path and command is shown as `shown_text` shows builder text."""
   in_scope = lambda path: any(path == s or path.startswith(s.rstrip("/") + "/") for s in scope)
   heads = {h for _, kind, cmd in body_mod.dod_items(body) if kind == "run" for h in segment_heads(cmd)}
   scope_tests = {s for s in scope if TEST_RE.search(s) and "." in s.rstrip("/").rsplit("/", 1)[-1]}
   if not heads or not scope_tests:
     return []
-  entries, seen = [], set()
+  entries = []
   for n, (path, command) in enumerate(fixes_map(pr_body), 1):
-    if path in seen or in_scope(path) or path not in statuses:
+    if in_scope(path) or path not in statuses:
       continue
-    seen.add(path)
     reason = owner_reason(path, owners) or (NOT_SOURCE if not ordinary_source(path) else
                                            CREATED_OR_DELETED if statuses[path][:1] in ("A", "D") else None)
     finding, at, shown = None, shown_text(path, config), shown_text(command, config)
@@ -379,15 +378,8 @@ def fix_lines(body: str, scope: list, pr_body: str, statuses: dict, owners: list
       finding = (at, f"fix: {at} command refused (past the fixes cap of {FIX_CAP} lines): {shown}")
     elif reason is None and (refused := check_command(command, heads)) is not None:
       finding = (at, f"fix: {at} command refused ({shown_text(refused, config).replace('): ', ') ')}): {shown}")
-    elif reason is None and not names_scope_test(command, scope_tests):
-      finding = (at, f"fix: {at} command refused (runs no test file the unit's Scope names): {shown}")
     entries.append({"path": path, "command": command, "stem": f"F{n}", "reason": reason, "finding": finding})
   return entries
-
-
-def names_scope_test(command: str, scope_tests: set) -> bool:
-  """Whether an admitted command names one of `scope_tests` as an argument, the path before any `::` selector."""
-  return any(v.split("::", 1)[0].removeprefix("./") in scope_tests for segment in command_segments(command) for v in segment)
 
 
 def bounded_git(args: list, cwd: Path, deadline: float) -> bool:
@@ -1490,8 +1482,8 @@ def worktree_findings(body: str, scope: list, worktree: Path, changed: list, pr_
   tdd-order, then the behaviour gate's `behaviour:` findings (`behaviours`, 1.3.1 design section 4.2), then the `fix:`
   findings of the `### Fixes` route (`fixes`, `fix_lines`' entries with their runs, section 5). The scope check raises
   `changed path outside Scope paths` per changed path outside Scope, but none for a declared path the fix route takes,
-  and `changed path outside Scope paths (<reason>)` for a declared path an exclusion holds, located at the path
-  masked as `shown_text` shows builder text. `prior` holds the posted rounds' fids: `dod` (to item number), `delta`
+  and `changed path outside Scope paths (<reason>)` for a declared path an exclusion holds; in a 1.3.1 body each is
+  located at the path masked as `shown_text` shows builder text, declared or not. `prior` holds the posted rounds' fids: `dod` (to item number), `delta`
   (to its posted entries), `scope` (to its path, an overrule widening Scope), `tdd` (to its failure), `behaviour`
   (to its `behaviour_key`) and `fix` (to its `fix_key`), the last two waived by an overrule or allowance; `links` the
   contest links a ruling on a copy follows back to the original;
@@ -1535,12 +1527,16 @@ def worktree_findings(body: str, scope: list, worktree: Path, changed: list, pr_
   shown = lambda path: json.dumps(path, ensure_ascii=False) if any(ord(c) < 32 or ord(c) == 127 for c in path) else path
   # a path a `### Fixes` line declares (`fixes`, `fix_lines`' entries) takes the fix route, no Scope finding, unless an
   # exclusion holds: then the Scope finding with its reason (1.3.1 design section 5); a declared rename source, which
-  # a rename-detecting `changed` may leave out, is a changed path too; every declared path is masked as builder text is
-  # (` | ` written ` ¦ `, then `review.mask`), its posted location and so its widening read the same way
+  # a rename-detecting `changed` may leave out, is a changed path too; in a 1.3.1 body every Scope finding's path is
+  # masked as builder text is (` | ` written ` ¦ `, then `review.mask`), declared or not, so an overrule of a masked
+  # location keeps widening once its `### Fixes` line is dropped; a 1.3.0 body's location is as in 1.3, and a path
+  # widened under either form stays widened
   declared = {e["path"]: e["reason"] for e in fixes}
-  at = lambda path: shown_text(shown(path), config) if path in declared else shown(path)
+  masked = body_mod.form(body) == "1.3.1"
+  at = lambda path: shown_text(shown(path), config) if masked else shown(path)
   found += [(at(path), "changed path outside Scope paths" + (f" ({declared[path]})" if declared.get(path) else ""))
-            for path in [*changed, *(p for p in declared if p not in changed)] if not in_scope(path) and at(path) not in widened
+            for path in [*changed, *(p for p in declared if p not in changed)]
+            if not in_scope(path) and at(path) not in widened and shown(path) not in widened
             and not (path in declared and declared[path] is None)]
   # a tdd-order failure a posted round raised and a ruling overruled or allowed is skipped; any other failure is raised
   skipped = {text for fid, text in prior_tdd.items() if fid in overruled | allowed}
