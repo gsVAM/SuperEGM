@@ -103,9 +103,9 @@ which replace them for it; it has no Steps to grade.
     stated by a behaviour. Not graded here: a behaviour the unit must preserve
     (the existing tests guard it), a requirement of a unit that changes only
     prose, moves code or is a pure refactor (prose is judged by reviewers, not
-    pinned), and the Design range of a `- none:` body, whose reason line stands
-    for it. A requirement outside these that no behaviour covers is
-    high. The plan's `## Global constraints` lines appear verbatim, as under
+    pinned). A requirement outside these that no behaviour covers is high. A
+    `- none:` body is held to its reason: a `- none:` body whose Design range
+    adds or changes a behaviour is high, whatever its reason line says. The plan's `## Global constraints` lines appear verbatim, as under
     1.3.0; missing or altered is medium.
 11. **Proportion of the behaviours (1.3.1).** No behaviour line scripts the
     implementation: no test code, internal function names, or Step order. A
