@@ -1,5 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U67
+# Modified by SuperEGM (gsVAM), 2026: the orders' self-review wording test re-pinned without the precheck's internals (U128, 1.3.1 design section 7.1).
 
 """U67 (spec section 6.3): `superegm precheck`, run from the builder's worktree before every push, runs the
 foreman's worktree checks through the one function `collect` calls too, its `Run` items in a separate clone of
@@ -286,8 +287,10 @@ def test_a_bad_precheck_attempts_is_refused(world, monkeypatch, spawn_fake, valu
 
 @pytest.mark.parametrize("phrase, present", [
   ("git diff refs/superegm/base...HEAD", True), ("git merge-base", False),
-  ("On a merge round alone (`merge: alone`)", True), ("On round 1, before any push", True)])
+  ("On a merge round alone (`merge: alone`)", True), ("On round 1, before any push", True),
+  ("the test-first order", False), ("every DoD `Run` item, the test delta, Scope", False)])
 def test_the_orders_self_review_merge_and_round_1_wording(phrase, present):
+  # re-pinned (spec §7.1): the self-review and checkpoint rules stay; the list of the checks the precheck runs, its internals, is dropped; text: builder_orders.md
   text = Path("skills/wave/references/builder_orders.md").read_text()
   assert (phrase in text) == present
 
