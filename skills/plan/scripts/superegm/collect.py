@@ -405,6 +405,19 @@ def fix_runs(entries: list, worktree: Path, merge_base: str, head: str, gh: str,
 
 FIX_RUN_KINDS = ("passes with the file restored", "timed out with the file restored", "fails on the head",
                  "ran no passing test", "timed out on the head")
+FIX_CLAIM_RE = re.compile(r"fix: (.+?) (" + "|".join(map(re.escape, FIX_RUN_KINDS)) + r") \((.*)\)$")
+FIX_REFUSED_RE = re.compile(r"fix: (.+?) command refused \(.*?\): (.*)$")  # a reason never holds `): `
+
+
+def fix_key(claim: str):
+  """A `fix:` claim's carry key (1.3.1 design section 5): `(path, kind, command)`, read back from the claim as both a
+  posted and a new claim show them (the unit is the foreman file's own), a refusal keyed on its command alone, never
+  its reason; None for any other claim."""
+  if (m := FIX_CLAIM_RE.match(claim)):
+    return m.groups()
+  if (m := FIX_REFUSED_RE.match(claim)):
+    return m.group(1), "command refused", m.group(2)
+  return None
 
 
 def fix_findings(entries: list, config: dict = None) -> list:
@@ -990,7 +1003,7 @@ def collect(args, card):
   # the worktree's git config) are held whole while the DoD `Run` items run
   checked, facts = worktree_checks(worktree, entry["merge_base"], entry["head"], text, scope, pr_body, rulings, contest_of,
                                    {"dod": prior_dod, "delta": prior_delta, "scope": prior_scope, "tdd": prior_tdd,
-                                    "behaviour": settled["behaviour"]},
+                                    "behaviour": settled["behaviour"], "fix": settled["fix"]},
                                    deadline=deadline, out_dir=r / "dod", config=handoff.config, times=ruling_times(comments, recorded_times(data)),
                                    owners=open_scopes(handoff, unit),
                                    hold=[st.path("foreman", unit)] + ([st.path("reviews", rid, f"round-{n}.json")] if rid else []))
@@ -1346,8 +1359,9 @@ def posted_findings(st, rid, rounds: list) -> dict:
   in each posted round holding it, `(posted_at, entry)` in round order (a carried copy picks up a later entry; a
   settlement binds the one it ruled on, `bound_entry`), `links` the fid a contest or carried copy names (a reply
   may answer under it); `disposed` the copies with a disposition (a settled copy settles what it carries);
-  `behaviour` each `behaviour:` fid's carry key (`behaviour_key`), the key a ruling on it waives."""
-  out = {"scope": {}, "tdd": {}, "dod": {}, "delta": {}, "links": {}, "disposed": set(), "behaviour": {}}
+  `behaviour` each `behaviour:` fid's carry key (`behaviour_key`), the key a ruling on it waives; `fix` each `fix:`
+  fid's (`fix_key`). A Scope finding is matched by its claim's prefix, so its reasoned forms widen Scope too."""
+  out = {"scope": {}, "tdd": {}, "dod": {}, "delta": {}, "links": {}, "disposed": set(), "behaviour": {}, "fix": {}}
   for e in rounds or []:
     if e.get("phase") != "posted":
       continue
@@ -1364,6 +1378,8 @@ def posted_findings(st, rid, rounds: list) -> dict:
         out["dod"][f["id"]] = int(m.group(1))
       if (key := behaviour_key(f["claim"])) is not None:
         out["behaviour"][f["id"]] = key
+      if (key := fix_key(f["claim"])) is not None:
+        out["fix"][f["id"]] = key
       if (m := re.match(r"(?:contested|unreplied) (\S+):", f["claim"])):
         out["links"][f["id"]] = m.group(1)
         if f.get("disposition") is not None:
@@ -1497,7 +1513,10 @@ def worktree_findings(body: str, scope: list, worktree: Path, changed: list, pr_
   # contest's copy followed back to it) waives its key, the behaviour id, the kind and the command as written
   waived = {key for fid, key in (prior.get("behaviour") or {}).items() if fid in overruled | allowed}
   found += [(location, claim) for location, claim in behaviours if behaviour_key(claim) not in waived]
-  found += fix_findings(fixes, config)  # then the fix findings, one order for `collect` and `precheck` (§4.2)
+  # a fix finding takes the same route, its key the path, the kind and the command as written (1.3.1 design section 5)
+  waived_fix = {key for fid, key in (prior.get("fix") or {}).items() if fid in overruled | allowed}
+  found += [(location, claim) for location, claim in fix_findings(fixes, config)  # then the fix findings, one order
+            if fix_key(claim) not in waived_fix]  # for `collect` and `precheck` (§4.2)
   return found
 
 
