@@ -930,3 +930,16 @@ def test_issue_template_shows_the_behaviours_layout():
   assert "{{steps}}" not in layout and "{{review_focus}}" not in layout
   assert "| `{{behaviours}}` |" in raw and "must hold `{{behaviours}}`" in text
   assert "ten behaviours or a fenced share of 0.40" in text and "every review-focus test in its unit's Steps" not in text
+
+
+@pytest.mark.parametrize("path, needle", [
+  ("skills/plan/references/issue_template.md", "for a unit with a `B<n>` line, a `Run` item in its definition of done and a test file in its Scope"),
+  ("skills/plan/references/handoff_plan.md", "more than one `none` line"),
+  ("skills/plan/references/handoff_plan.md", "a Scope path reads as a file when its last segment holds a `.`, and as a directory otherwise"),
+  ("skills/plan/references/handoff_plan.md", "may start with the segment heads of any of the unit's DoD `Run` items"),
+  ("skills/plan/SKILL.md", "`form` (a body that reads as another form than its unit's"),
+  ("skills/plan/references/writing_plans.md", "a `Decide before build` item"),
+])
+def test_plan_docs_state_the_scan_rules_a_behaviour_unit_meets(path, needle):
+  # §3.1, §3.2: scan's `behaviour` and `form` rules as scan.py applies them, and the DoD row's last sentence
+  assert needle in " ".join((ROOT / path).read_text(encoding="utf-8").split()), (path, needle)
