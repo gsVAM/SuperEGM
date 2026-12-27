@@ -1105,12 +1105,12 @@ def posted_findings(st, rid, rounds: list) -> dict:
 
 def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope: list, pr_body: str, rulings: list,
                     links: dict, prior: dict, deadline: float = None, out_dir: Path = None, gh: str = None,
-                    hold=(), config: dict = None, times: dict = None) -> tuple:
+                    hold=(), config: dict = None, times: dict = None, behaviour_dir: Path = None) -> tuple:
   """The foreman's checks that need only the worktree, the one function `collect` and `precheck` both call
   (spec section 6.3): the changed paths, commits, `Exists` paths and test delta are read, the DoD `Run` items whose
   output `pr_body` pastes run (`dod_runs`, outputs under `out_dir`; none when it is None) with the worktree's git
   config and every `hold` path held whole and written back, then the behaviour map's admitted commands in the same
-  hold (`behaviour_runs`, outputs under `behaviour/` beside `out_dir`), then `worktree_findings` reads them, with the rulings'
+  hold (`behaviour_runs`, outputs under `behaviour_dir`, by default `behaviour/` beside `out_dir`), then `worktree_findings` reads them, with the rulings'
   times (`times`, `ruling_times`: both callers pass the same, so a settlement binds the same entry). Returns
   `(found, facts)`: `(location, claim)` per finding and `{changed, commits, present, delta, runs, texts, pasted}`."""
   # NUL-separated: a Scope path may hold a space, and a quoted or split name would be reported outside Scope
@@ -1132,7 +1132,7 @@ def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope
                       run_env(gh, worktree), deadline, out_dir)
       # then the behaviour map's admitted commands, in the same hold and under the same deadline (1.3.1 design section 4.2)
       behaviour_runs([e for e in entries if e["finding"] is None], worktree, merge_base, head, gh, deadline,
-                     out_dir.parent / "behaviour")
+                     behaviour_dir or out_dir.parent / "behaviour")
     finally:  # written back whole when a run changed them: an edit a run made to them is overwritten, nothing else is
       for path, raw in held.items():
         if raw is None:
