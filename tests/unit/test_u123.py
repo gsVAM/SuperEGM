@@ -418,6 +418,28 @@ def test_a_ruled_behaviour_finding_carries_by_id_kind_and_command(world, tmp_pat
     assert any(c.startswith("behaviour: ") for c in precheck_claims) is raised
 
 
+def test_an_unruled_holds_on_the_base_finding_keeps_its_id_and_its_one_contest(world, tmp_path, monkeypatch):
+    # round 1 posted foreman-1-1, `behaviour: B1 holds on the base (…)` at B1, contested by the builder's map line; no
+    # ruling; round 2's PR body maps the same line: the finding is carried under foreman-1-1, posted once, and round 2's
+    # one contest entry names foreman-1-1
+    claim = "behaviour: B1 holds on the base (mod.count already returns 2 on main)"
+    kw = dict(rounds=[test_foreman.POSTED_R1], launches=test_foreman.TWO_LAUNCHES)
+
+    def round_1_posted():
+        st0, card0, _ = test_foreman.seed(world, **kw)
+        test_foreman.open_head_review(world, st0, card0, "0" * 40, {
+            "change-review": "", "foreman": f"foreman-1-1 | high | B1 | regression: no | {claim}\n"})
+        path = st0.path("reviews", test_foreman.head_rid(st0), "round-1.json")
+        rnd = json.loads(path.read_text(encoding="utf-8"))
+        rnd["builder_contested"] = [{"fid": "foreman-1-1", "reason": "mod.count already returns 2 on main"}]
+        core.atomic_write(path, rnd)
+    w = gate_world(world, tmp_path, monkeypatch, HOLDS, behaviours=("B1",), before=round_1_posted, **kw)
+    collected(world, w, r=2)
+    rnd = json.loads((w.st.path("reviews", w.rid) / "round-2.json").read_text(encoding="utf-8"))
+    holds = [f for f in rnd["reviewers"]["foreman"]["findings"] if f["claim"] == claim]
+    assert [(f["id"], f.get("carried_from")) for f in holds] == [("foreman-1-1", 1)]
+    assert rnd["builder_contested"] == [{"fid": "foreman-1-1", "reason": "mod.count already returns 2 on main"}]
+
 ITEM_1_130 = "The test for each Step was committed before its implementation (checked by superegm tdd-order)"
 Q = "tests/unit/test_q.py"
 
