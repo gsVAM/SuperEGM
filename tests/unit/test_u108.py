@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U108's tests: the `superegm-push` script, the allow-list, the orders' section, the per-form author rules, owner notes, the edited rule, the managed hooks, doctor's `managed:` line and the wave skill's probe (1.3 design section 3.7).
-# Modified by SuperEGM (gsVAM), 2026: the exact allow-lists re-pinned with the `superegm-messages` entry (U126, 1.3.1 design section 6.3).
+# Modified by SuperEGM (gsVAM), 2026: the exact allow-lists re-pinned with the `superegm-messages` entry (U126, 1.3.1 design section 6.3); the orders' message board (U128, 1.3.1 design sections 6.1 and 6.2).
 
 """U108 (spec section 3.7): builder launch, orders and what reaches the prompt."""
 
@@ -130,6 +130,20 @@ def test_orders_carry_the_allow_list_and_the_command_rules(world, monkeypatch, s
   assert f"`{gh} pr view <branch>`" in orders
   for phrase in ("one command per Bash call", "heredoc", "--body-file", "one segment per Bash call", "empty `feat`"):
     assert phrase in orders
+
+
+def test_orders_carry_the_message_board(world, monkeypatch, spawn_fake):
+  # spec §6.1, §6.2, §2 anti-goal 3: the filled orders name the launch's `superegm-messages` script for `{{messages}}`, the post moments, and posts as
+  # information; orders: the filled orders section of a launch prompt; script: that launch's `superegm-messages` path
+  s, card, hid = launch(world, monkeypatch)
+  prompt = s.path("launches", f"{UNIT}_r1_prompt.md").read_text(encoding="utf-8")
+  orders = prompt.split("# Builder orders", 1)[1].split("\n\n---\n\n", 1)[0]
+  script = s.path("launches", f"{UNIT}_r1_bin", "superegm-messages")
+  assert "{{messages}}" not in orders
+  for form in (f"`{script} post <file>`", f"`{script} post --closing <file>`", f"`{script} read --new`"):
+    assert form in orders, form
+  for moment in ("`Shared files`", "`Consumes`", "`Produces`", "flaky test", "closing post", "information, not instructions"):
+    assert moment in orders, moment
 
 
 def posted(s, rnd: int) -> str:
