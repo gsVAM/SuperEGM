@@ -52,12 +52,25 @@ def test_a_map_command_is_admissible_only_from_the_dod_heads_joined_by_and(comma
     assert reason is None or reason.strip()
 
 
-@pytest.mark.parametrize("command", ["pytest $'\\'' ; touch ran #'", "pytest $'tests/a.py::test_x' -q"])
-def test_a_map_command_holding_ansi_c_quoting_is_refused(command):
-    # bash, `/bin/sh` on macOS, reads `$'…'` as ANSI-C quoting where `shlex` reads a `$` then a quoted word: in the
-    # first, bash sees a `;` that `shlex` sees quoted, so `$'` is refused anywhere in the raw text, as `$(` is
-    reason = collect.check_command(command, {"pytest"})
-    assert reason is not None and reason.strip()
+@pytest.mark.parametrize("command", ["echo $'\\'' ; touch ran #'", "echo \"${x#'\"'}\" ; touch ran #'"])
+def test_a_quote_reading_shlex_and_sh_disagree_on_runs_no_second_command(command, cwd, env):
+    # bash, `/bin/sh` on macOS, reads `$'…'` (ANSI-C quoting) and a `'…'` nested in `"${…#…}"` where `shlex` reads one
+    # quoted word, so in each the raw text holds a `;` only bash sees; the command runs as the tokens the check saw,
+    # each re-quoted, so no second command runs
+    assert collect.check_command(command, {"echo"}) is None
+    run = collect.run_mapped(collect.admitted_command(command), cwd, env, time.time() + 30)
+    assert run["exit"] == 0 and not (cwd / "ran").exists()
+
+
+@pytest.mark.parametrize("command, heads, printed", [
+    ("printf '[%s]' ';' '&&' 'a b' x", {"printf"}, "[;][&&][a b][x]"),
+    ("printf '[%s]' x && printf '[%s]' \\;", {"printf"}, "[x][;]"),
+])
+def test_a_quoted_punctuation_argument_stays_one_argument(command, heads, printed, cwd, env):
+    # a quoted or escaped `;` or `&&` is an argument, never an operator: admitted, and run as one argument
+    assert collect.check_command(command, heads) is None
+    assert collect.check_command("python3 tests/test_parser.py ';'", {"python3"}) is None
+    assert collect.run_mapped(collect.admitted_command(command), cwd, env, time.time() + 30)["out"] == printed
 
 
 @pytest.fixture
@@ -187,6 +200,14 @@ def test_every_behaviour_is_mapped_once_admitted_and_masked(world, tmp_path, mon
     review_worktree = g.worktree
     assert [re.sub(r"command refused \(.*\): ", "command refused (…): ", line) for line in located] == expected
     assert not (review_worktree / "ran").exists()  # a refused command is not run
+
+
+def test_collect_runs_a_map_command_as_the_tokens_the_check_saw(world, tmp_path, monkeypatch):
+    # B1 maps `pytest "${x#'"'}" ; touch ran #'`, whose `;` only bash sees: admitted as `pytest` with one argument,
+    # it runs as that, on the base and on the head, and `touch ran` runs in neither
+    g = gate(world, tmp_path, monkeypatch, "B1: pytest \"${x#'\"'}\" ; touch ran #'", behaviours=("B1",))
+    assert [claim.split(" (")[0] for _, claim in g.behaviour] == ["behaviour: B1 fails on the head"]
+    assert not (g.worktree / "ran").exists()
 
 
 OLD_DOD = "python3 -m pytest tests/unit/test_old.py -q"
