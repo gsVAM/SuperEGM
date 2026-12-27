@@ -1,5 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U62
+# Modified by SuperEGM (gsVAM), 2026: the merge orders' never-merge test re-pinned to the hard limit that names the pull request (U128, 1.3.1 design section 7.1).
 
 """U62 (spec sections 6.1 and 4.2): a pull request GitHub reads `CONFLICTING` gives its unit the view status
 `conflict`; a clean or proceeded head with no launch since its authorizing outcome's launch is relaunched once for a
@@ -459,11 +460,12 @@ def test_merge_orders_text():
 
 
 def test_merge_orders_square_with_never_merge():
-  # codebase-details-1-1, -1-11: the never-merge rules are about the pull request; an alone round only merges
+  # re-pinned (spec §7.1): the hard limit names the pull request in place of the opening's `never merges (a pull request; …)` clause, so the merge
+  # orders' `git merge` of the pinned base squares with it; merging, plain: the orders text of a merge launch and of an ordinary launch
   from superegm import launch_builder
   merging = launch_builder.orders_text(["Bash(git merge:*)"], "/bin/gh", 0, merge=True)
-  assert "never merges (a pull request;" in merging and "they never merge your pull request" in merging
-  assert "change nothing beyond the merge and its conflict resolution" in merging
+  assert "never merge, retarget or close the pull request, or mark it ready" in merging and "never merges (a pull request;" not in merging
+  assert "they never merge your pull request" in merging and "change nothing beyond the merge and its conflict resolution" in merging
   # change-review-3-1, codebase-details-3-1: an ordinary launch is pointed at no merge orders it does not carry
   plain = launch_builder.orders_text([], "/bin/gh", 0)
   assert "merge orders below" not in plain and "they never merge your pull request" not in plain
