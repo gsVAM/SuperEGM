@@ -46,7 +46,7 @@ Aim each unit at one behaviour reviewable as one pull request of about 600
 changed lines; this is guidance, and nothing refuses on it. What `scan`
 refuses is an unfiled unit over `units.max_body_kb` (a rendered body of 25 KB
 by default), `units.max_files` (10 Scope paths) or `units.max_steps` (16
-Steps). The plan splits only through the spec: a unit over a limit needs new
+behaviours). The plan splits only through the spec: a unit over a limit needs new
 rows in the spec's `## Units` table, so the plan stops for
 `approve-spec --amend-units`, typed by the owner.
 

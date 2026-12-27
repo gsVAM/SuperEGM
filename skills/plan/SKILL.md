@@ -120,8 +120,8 @@ The one exception is the release's closing sweep, `Blocked by` the rows it sweep
 A unit calling a function, extending a change or consuming an interface of another unit lists it in `Blocked by`; a `Shared files` order says only which pull request merges first, a merge order, so units sharing a file build in parallel for a handoff whose approval carries `rounds` (an approval without `rounds` keeps 1.2's serial edges).
 `README.md` and `docs/claude.md` are edited by one closing unit per release (a docs sweep, or the release's last unit) and never by the others, which, where they would have edited them, append a `docs: see U<n>` note to their Objective's one sentence instead.
 Shared test helpers are split per module: a unit adds its own test file, never a line in `test_helper.py` unless it owns it.
-Size `L` is a split candidate: the `proportion` reviewer reports a unit over 10 Steps, over `units.max_body_kb` (25 KB by default) or `units.max_files` (10 Scope paths), or whose Scope crosses subsystems.
-`scan` refuses an unfiled unit over `units.max_body_kb`, `units.max_files` or `units.max_steps` (16), naming the unit, the limit and the value; a filed unit is never checked again.
+Size `L` is a split candidate: the `proportion` reviewer reports a unit over 10 behaviours, over `units.max_body_kb` (25 KB by default) or `units.max_files` (10 Scope paths), or whose Scope crosses subsystems.
+`scan` refuses an unfiled unit over `units.max_body_kb`, `units.max_files` or `units.max_steps` (16, the most `B<n>` lines a unit may have), naming the unit, the limit and the value; a filed unit is never checked again.
 A split that needs a row the spec's `## Units` table lacks goes through `approve-spec --amend-units`, typed by the owner outside this skill; never work around the frozen spec.
 
 **Writing a behaviour** (1.3.1 design section 3.1; the full rules are section 3 of

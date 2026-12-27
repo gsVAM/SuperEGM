@@ -111,7 +111,7 @@ Unknown keys stop.
 | `review.rounds` | `3` | An integer 1 to 10: the round cap of a review, stored when the review opens. A spec's own review opens under the live value (a respec cycle opens with 2); a `Rounds: <n>` line counts only at column 0 in the spec's header, before its first `##` heading and outside fences. `approve-spec` freezes that line, else the live value, as the cap of the handoff's plan, head and integrate reviews, and a later change does not reach an approved handoff (one approved under 1.2.0 keeps 5). The judge panel keeps its own cap of 5. |
 | `units.max_body_kb` | `25` | A positive integer at most 48: the largest unit issue body, in KB. |
 | `units.max_files` | `10` | An integer of at least 8 (a lower value is refused): the most files a unit's Scope may name. |
-| `units.max_steps` | `16` | A positive integer: the most Steps a unit may have. |
+| `units.max_steps` | `16` | A positive integer: the most `B<n>` lines a 1.3.1 unit may have (a unit over 10 behaviours is a split candidate). |
 | `driver.chain` | `false` | True or false: `true` lets the driver carry a handoff through its phases unattended. Read live; no approval freezes it. `init` does not write this key: when it is absent it reads `false`. |
 | `reviewers.<kind>` | the spec's panels | Besides the built-in adapters, an id of a file `.superegm/reviewers/<id>.md` whose `kinds` holds the kind. |
 | `builder.precheck_attempts` | `3` | A positive integer: the most precheck runs a builder makes in one launch; once they are spent it pushes its best checkpoint with the open findings listed (a precheck never holds a push back for good). |
