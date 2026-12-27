@@ -8,11 +8,19 @@ files; a 1.3.0 body is gated as in 1.3. Fixtures: conftest's `world` and test_fo
 `dispatched` and `open_head_review`."""
 
 import os
+import re
+import sys
 import time
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+import superegm as core
+import test_foreman
+from conftest import set_config
 from superegm import collect
+from test_foreman import PR, UNIT, prepared
 
 
 @pytest.mark.parametrize("command, admissible", [
@@ -65,3 +73,103 @@ def test_run_mapped_runs_a_command_as_a_dod_item_runs(command, budget, exit, sum
     run = collect.run_mapped(command, cwd, env, time.time() + budget)
     assert (run["exit"], run["summary"], run["timed_out"]) == (exit, summary, timed_out)
     assert shown in run["out"] and set(run) == {"exit", "summary", "timed_out", "out"}
+
+
+# The gate's world: test_foreman's PR repository and round, with U01's issue body a 1.3.1 body (its Behaviours and
+# DoD `Run` items given), U01's Scope given, and the base and head files below; `mod.new` is what the head adds.
+ITEM_1_131 = "Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)"
+NEW_DOD = "pytest tests/unit/test_new.py -q"
+BASE_FILES = {
+    "conftest.py": "",  # the root on `sys.path`, so a test imports `mod`
+    "mod.py": "def count():\n    return 2\n",
+    "tests/unit/test_old.py": "from mod import count\n\n\ndef test_kept():\n    assert count() == 2\n",
+}
+HEAD_FILES = {
+    "mod.py": BASE_FILES["mod.py"] + "\n\ndef new():\n    return 2\n",
+    "tests/unit/test_new.py": "from mod import new\n\n\ndef test_two():\n    assert new() == 2\n\n\n"
+                              "def test_none():\n    assert new() is not None\n",
+}
+SCOPE = (("mod.py", "modify"), ("tests/unit/test_new.py", "create"), ("tests/unit/test_old.py", "modify"),
+         ("tests/unit/test_dod.py", "create"))
+
+
+def body_131(behaviours, dod):
+    """U01's issue body in the 1.3.1 form: item 1 the foreman's, the DoD `Run` items `dod`, and `behaviours`."""
+    items = "".join(f"{i}. Run `{cmd}` — passes\n" for i, cmd in enumerate(dod, 2))
+    return (f"# U01 — Hooks\n\n## Definition of done\n1. {ITEM_1_131}\n{items}{len(dod) + 2}. CI green on the head\n\n"
+            "## Behaviours\n" + "".join(f"- {b}: case {b} — holds (§4.2)\n" for b in behaviours) + "\n## Decide before build\n- none\n")
+
+
+def pr_body_of(dod, map_text=None):
+    """The builder's PR body: each DoD `Run` item pasted, then the `### Behaviours` map when given."""
+    text = "U01\n\n" + "".join(f"### DoD {i}\n```\n$ {cmd}\nok\n```\n\n" for i, cmd in enumerate(dod, 2))
+    if map_text is not None:
+        text += f"### Behaviours\n```\n{map_text}\n```\n\n"
+    return text + "Closes #2\n"
+
+
+def section_with(scope):
+    cells = ", ".join(f"`{path}` ({how})" for path, how in scope)
+    return re.sub(r"^\| Scope paths \| .* \|$", lambda _: f"| Scope paths | {cells} |", test_foreman.SECTION, flags=re.M)
+
+
+def on_path(tmp_path, monkeypatch):
+    """`python3` and `pytest` first on PATH, both this interpreter's, so a run reaches the pytest under test."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    for name, line in (("python3", f"exec '{sys.executable}' \"$@\""), ("pytest", f"exec '{sys.executable}' -m pytest \"$@\"")):
+        (bin_dir / name).write_text(f"#!/bin/sh\n{line}\n", encoding="utf-8")
+        (bin_dir / name).chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+
+
+def gate_world(world, tmp_path, monkeypatch, map_text, *, behaviours=("B1", "B2"), dod=(NEW_DOD,), head=None,
+               base=None, scope=SCOPE, max_steps=16, body=None, pr_body=None, **kw):
+    """The round prepared on U01's head (test_foreman's `prepared`), the PR body mapping `map_text`."""
+    on_path(tmp_path, monkeypatch)
+    monkeypatch.setattr(test_foreman, "BODY", body if body is not None else body_131(behaviours, dod))
+    monkeypatch.setattr(test_foreman, "SECTION", section_with(scope))
+    units = {**core.DEFAULT_CONFIG["units"], "max_steps": max_steps}
+    monkeypatch.setattr(test_foreman, "set_config", lambda w, **c: set_config(w, **c, units=units))
+    head_files = {k: v for k, v in {**HEAD_FILES, **(head or {})}.items()}
+    return prepared(world, tmp_path, monkeypatch, commits=[("feat: the unit", head_files)],
+                    base_files={**BASE_FILES, **(base or {})},
+                    pr_body=pr_body if pr_body is not None else pr_body_of(dod, map_text), **kw)
+
+
+def collected(world, w, r=1):
+    """`superegm collect` on the prepared round: `(location, claim)` per line of `r<r>/foreman.findings`."""
+    code, out = world.run("collect", "--unit", UNIT, "--dispatch", w.did, "--runcard", w.child)
+    assert code == 0, out
+    lines = (w.dir / f"r{r}/foreman.findings").read_text(encoding="utf-8").splitlines()
+    return [tuple(line.split(" | ", 4)[i] for i in (2, 4)) for line in lines], lines
+
+
+def gate(world, tmp_path, monkeypatch, map_text, **kw):
+    w = gate_world(world, tmp_path, monkeypatch, map_text, **kw)
+    found, lines = collected(world, w)
+    behaviour = [(location, claim) for location, claim in found if claim.startswith("behaviour:")]
+    return SimpleNamespace(w=w, found=found, lines=lines, behaviour=behaviour, round_dir=w.dir / "r1",
+                           worktree=w.dir / "worktree")
+
+
+OK1, OK2 = "pytest tests/unit/test_new.py::test_two -q", "pytest tests/unit/test_new.py::test_none -q"
+
+
+@pytest.mark.parametrize("behaviours_map, max_steps, expected", [
+    (f"B1: {OK1}", 16, ["B2 | behaviour: B2 has no test"]),
+    (f"B1: {OK1}\nB2: {OK2}\nB3: {OK1}", 16, ["B3 | behaviour: B3 is not a behaviour of U01"]),
+    (f"B1: {OK1} && touch ran\nB2: {OK2}", 16, [f"B1 | behaviour: B1 command refused (…): {OK1} && touch ran"]),
+    (f"B1: {OK1}\nB1: {OK1}\nB1: {OK1}\nB2: {OK2}", 1, [f"B2 | behaviour: B2 command refused (…): {OK2}"]),
+    (f"B1: {OK1} | tee @acme\nB2: {OK2}", 16, [f"B1 | behaviour: B1 command refused (…): {OK1} ¦ tee @ acme"]),
+])
+def test_every_behaviour_is_mapped_once_admitted_and_masked(world, tmp_path, monkeypatch, behaviours_map, max_steps, expected):
+    # U01's 1.3.1 body holds B1 and B2 and the DoD item `Run `pytest tests/unit/test_new.py -q``, `units.max_steps` is
+    # `max_steps` (the map holds at most three times it); the head adds tests/unit/test_new.py, whose test_two and
+    # test_none fail on the merge base and pass on the head; the PR body's `### Behaviours` fence holds `behaviours_map`;
+    # `located` is `<location> | <claim>` of each `behaviour:` line of `r<n>/foreman.findings` after `superegm collect`
+    g = gate(world, tmp_path, monkeypatch, behaviours_map, max_steps=max_steps)
+    located = [f"{location} | {claim}" for location, claim in g.behaviour]
+    review_worktree = g.worktree
+    assert [re.sub(r"command refused \(.*\): ", "command refused (…): ", line) for line in located] == expected
+    assert not (review_worktree / "ran").exists()  # a refused command is not run
