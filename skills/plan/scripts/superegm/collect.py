@@ -187,6 +187,8 @@ def check_command(command: str, heads: set) -> str | None:
 
 
 MAP_LINE_RE = re.compile(r"^(B\d+):[ \t]*(.*?)\s*$")  # a `### Behaviours` map line: `B<n>: <command>`
+HOLDS_RE = re.compile(r"^holds on the base\s+[—-]+\s*(\S.*)$")  # `B<n>: holds on the base — <evidence>`, no command
+HOLDS_CLAIM_RE = re.compile(r"^behaviour: B\d+ holds on the base \((.*)\)$")
 
 
 def behaviour_map(pr_body: str) -> list:
@@ -235,6 +237,8 @@ def behaviour_lines(body: str, pr_body: str, config: dict = None) -> tuple:
       finding = (b, f"behaviour: {b} is not a behaviour of {unit}")
     elif n > cap:
       finding = (b, f"behaviour: {b} command refused (past the map cap of {cap} lines): {shown}")
+    elif (holds := HOLDS_RE.match(command)):  # a plan error the builder found: no command, raised already contested
+      finding = (b, f"behaviour: {b} holds on the base ({shown_text(holds.group(1), config)})")
     elif (reason := check_command(command, heads)) is not None:
       finding = (b, f"behaviour: {b} command refused ({shown_text(reason, config)}): {shown}")
     else:
@@ -741,7 +745,10 @@ def collect(args, card):
                                       delta=delta, prior_delta=prior_delta, texts=texts, config=handoff.config, held=holds,
                                       open_prior=open_of(last), deferred=followup_fids, consumed=consumed_comments(data),
                                       checked=checked, specs=specs)
+  raised = [line.split(" | ", 1)[0] for line in lines]
   lines, slots, contested = carry(lines, contested, last, prior, contest_of, rulings)
+  kept_ids = {fid: slot["id"] for fid, slot in zip(raised, slots) if slot}  # a carried line keeps its earlier id, and so does its contest
+  contested = [{**entry, "fid": kept_ids.get(entry["fid"], entry["fid"])} for entry in contested]
   entry.update(dod_runs=runs, test_delta=delta)
   findings = r / "foreman.findings"
   core.atomic_write(findings, "".join(line + "\n" for line in lines))
@@ -924,6 +931,9 @@ def foreman_findings(round_n: int, ci_verdict: str, body: str, scope: list, work
                                 config=config, present=present, delta=delta, times=ruling_times(comments, recorded_at or {}),
                                 prior={"dod": prior_dod, "delta": prior_delta, "scope": prior_scope, "tdd": prior_tdd})
   found += checked
+  for i, (_, claim) in enumerate(found, 1):  # a `holds on the base` map line is raised already contested by the builder
+    if (holds := HOLDS_CLAIM_RE.match(claim)):
+      contested.append({"fid": f"foreman-{round_n}-{i}", "reason": holds.group(1)})
   ruled = {int(r.subject) for r in rulings if r.kind == "option" and r.subject.isdigit()}
   for c in comments:  # every `**Deviation**` heading a comment folds; one ruling naming the comment rules them all
     for line in c["body"].splitlines():
