@@ -305,7 +305,7 @@ def ordinary_source(path: str) -> bool:
   parts = path.split("/")
   name = parts[-1]
   pieces = name.lower().split(".")
-  if len(pieces) < 2 or f".{pieces[-1]}" not in SOURCE_EXTENSIONS or TEST_RE.search(path):
+  if len(pieces) < 2 or f".{pieces[-1]}" not in SOURCE_EXTENSIONS or TEST_RE.search(path) or TEST_RE.search(path.lower()):
     return False
   if any(p.startswith(".") or p.lower() == "docs" for p in parts):
     return False
