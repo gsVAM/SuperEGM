@@ -153,39 +153,99 @@ def run_mapped(command: str, cwd: Path, env: dict, deadline: float) -> dict:
   return {"exit": code, "summary": last_line(out), "timed_out": timed_out, "out": out}
 
 
+PUNCTUATION = "();<>|&"  # `shlex`'s `punctuation_chars=True` set
+BLANKS = " \t\r\n"
+
+
+def command_tokens(command: str) -> list:
+  """`(value, operator)` per token of `command`, split by `shlex.shlex(…, posix=True, punctuation_chars=True)` with
+  `commenters` empty: the values are `shlex`'s, and `operator` is true for a run of punctuation no quote or escape
+  holds (a quoted or escaped `;` or `&&` is an argument). `shlex` gives no such flag, so its posix quote rules are
+  read again here and the two readings compared; a disagreement, or a text `shlex` cannot split, is a ValueError."""
+  lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+  lexer.commenters, lexer.whitespace_split = "", True
+  values = list(lexer)
+  tokens, i, n = [], 0, len(command)
+  try:
+    while i < n:
+      if command[i] in BLANKS:
+        i += 1
+      elif command[i] in PUNCTUATION:
+        j = i
+        while j < n and command[j] in PUNCTUATION:
+          j += 1
+        tokens.append((command[i:j], True))
+        i = j
+      else:
+        value = []
+        while i < n and command[i] not in BLANKS and command[i] not in PUNCTUATION:
+          ch = command[i]
+          if ch == "'":  # every character literal to the closing quote
+            j = command.index("'", i + 1)
+            value.append(command[i + 1:j])
+            i = j + 1
+          elif ch == '"':  # a backslash escapes `"` and `\` alone
+            i += 1
+            while command[i] != '"':
+              step = 2 if command[i] == "\\" and command[i + 1] in '"\\' else 1
+              value.append(command[i + step - 1])
+              i += step
+            i += 1
+          elif ch == "\\":
+            value.append(command[i + 1])
+            i += 2
+          else:
+            value.append(ch)
+            i += 1
+        tokens.append(("".join(value), False))
+  except (IndexError, ValueError):
+    raise ValueError("the quote readings differ") from None
+  if [v for v, _ in tokens] != values:
+    raise ValueError("the quote readings differ")
+  return tokens
+
+
+def command_segments(command: str) -> list:
+  """The `&&` segments of `command`, each its token values; a ValueError for any other operator."""
+  segments = [[]]
+  for value, operator in command_tokens(command):
+    if operator and value == "&&":
+      segments.append([])
+    elif operator:  # `;`, `&`, `|`, `||`, `>`, `<`, `(`, `)` and their runs
+      raise ValueError(f"control operator {value}")
+    else:
+      segments[-1].append(value)
+  return segments
+
+
 def check_command(command: str, heads: set) -> str | None:
   """Why a `### Behaviours` map command may not run, None when it may (1.3.1 design section 4.2, Admissible): split
   by `shlex.shlex(…, posix=True, punctuation_chars=True)` with `commenters` empty, so a `#` hides nothing, its only
-  control operator `&&`; a backtick, `$(` or `$'` anywhere in the raw text, quoted or not, a line break, and a command
-  `shlex` cannot split (an unclosed quote, a trailing backslash) are refused; the first word of each `&&` segment
-  must be in `heads`, the first words of the segments of the unit's DoD `Run` items. `$'` is bash's ANSI-C quoting
-  (bash is `/bin/sh` on macOS), which `shlex` reads as a `$` then a quoted word: a `;` it sees quoted, bash may not."""
+  control operator `&&` (a quoted or escaped one is an argument); a backtick or `$(` anywhere in the raw text,
+  quoted or not, a line break, and a command `shlex` cannot split (an unclosed quote, a trailing backslash) are
+  refused; the first word of each `&&` segment must be in `heads`, the first words of the segments of the unit's
+  DoD `Run` items. An admitted command runs as `admitted_command`, its tokens re-quoted, never as its raw text."""
   if "`" in command or "$(" in command:
     return "a backtick or `$(`"
-  if "$'" in command:
-    return "ANSI-C quoting `$'`"
   if "\n" in command or "\r" in command:
     return "a line break"
-  lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
-  lexer.commenters, lexer.whitespace_split = "", True
   try:
-    tokens = list(lexer)
+    segments = command_segments(command)
   except ValueError as e:
-    return f"unsplittable: {e}"
-  segments = [[]]
-  for token in tokens:
-    if token == "&&":
-      segments.append([])
-    elif token and set(token) <= set(lexer.punctuation_chars):  # `;`, `&`, `|`, `||`, `>`, `<`, `(`, `)` and their runs
-      return f"control operator {token}"
-    else:
-      segments[-1].append(token)
+    return f"unsplittable: {e}" if "control operator" not in str(e) else str(e)
   for segment in segments:
     if not segment:
       return "an empty `&&` segment"
     if segment[0] not in heads:
       return f"{segment[0]} starts no DoD Run item"
   return None
+
+
+def admitted_command(command: str) -> str:
+  """An admitted command as it runs: the tokens `check_command` saw, each `shlex.quote`d, joined per segment with
+  ` && `, so `/bin/sh` sees exactly those tokens whatever quoting it reads differently from `shlex` (bash's `$'…'`, a
+  quote nested in `"${…}"`): no expansion, glob or operator the check did not see."""
+  return " && ".join(" ".join(shlex.quote(v) for v in segment) for segment in command_segments(command))
 
 
 MAP_LINE_RE = re.compile(r"^(B\d+):[ \t]*(.*?)\s*$")  # a `### Behaviours` map line: `B<n>: <command>`
@@ -338,8 +398,9 @@ def behaviour_runs(entries: list, worktree: Path, merge_base: str, head: str, gh
 
 
 def kept_run(entry: dict, side: str, cwd: Path, env: dict, deadline: float, out_dir: Path) -> dict:
-  """`run_mapped` of the entry's command, its whole output written to `out_dir/<stem>-<side>.txt` when it started."""
-  run = run_mapped(entry["command"], cwd, env, deadline)
+  """`run_mapped` of the entry's command as admitted (`admitted_command`), its whole output written to
+  `out_dir/<stem>-<side>.txt` when it started."""
+  run = run_mapped(admitted_command(entry["command"]), cwd, env, deadline)
   if run["summary"] is not None:
     core.atomic_write(out_dir / f"{entry['stem']}-{side}.txt", run["out"])
   return run
