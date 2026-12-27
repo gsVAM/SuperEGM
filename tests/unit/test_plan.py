@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by the elephant-goldfish-model Astra fork (gsVAM), 2026.
-# Modified by SuperEGM (gsVAM), 2026: U05's tests of graph, scan, decide and the plan skill; EGM's moved tests re-pointed at the spec-section-9.1 plan; U29's `width:` line, amendment 9's scan values, the split rules and the 1.2 docs sweep; the bytes case and the pins quoting 1.2's limits updated (U42); the optional-fields pins name `Corrected` (U90); README checks read the landing page and the docs pages its sections moved to; U121's `no-steps` grammar case re-pinned to the "neither form" refusal and the two-form grammar (1.3.1 design section 3.2).
+# Modified by SuperEGM (gsVAM), 2026: U05's tests of graph, scan, decide and the plan skill; EGM's moved tests re-pointed at the spec-section-9.1 plan; U29's `width:` line, amendment 9's scan values, the split rules and the 1.2 docs sweep; the bytes case and the pins quoting 1.2's limits updated (U42); the optional-fields pins name `Corrected` (U90); README checks read the landing page and the docs pages its sections moved to; U121's `no-steps` grammar case re-pinned to the "neither form" refusal and the two-form grammar (1.3.1 design section 3.2); U122's pins of the plan docs describing the 1.3.1 unit alone, with the Step-form pins re-pinned (1.3.1 design sections 3.1 to 3.3).
 
 """U05's tests: `graph --plan`, `scan`, `decide`, the body parsers' Step defaults and
 the `plan` skill's prose; EGM's graph/scan tests, moved here by U03, re-pointed."""
@@ -519,8 +519,9 @@ def test_plan_skill_body_names_the_phase_2_commands():
                  "references/handoff_plan.md", "references/issue_template.md", "handoff_units.json", "49,152"):
     assert needle in body, needle
   ref = (ROOT / "skills/plan/references/handoff_plan.md").read_text(encoding="utf-8")
-  for needle in ("Interfaces", "Review focus (this unit)", "Steps", "options: (a)", "; answer: (",
-                 "checked by superegm tdd-order", "Global constraints", "decision_comment_"):
+  for needle in ("Interfaces", "Behaviours", "options: (a)", "; answer: (",
+                 "Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)",
+                 "Global constraints", "decision_comment_"):
     assert needle in ref, needle
   template = (ROOT / "skills/plan/references/issue_template.md").read_text(encoding="utf-8")
   assert "<!-- superegm:handoff={{handoff_id}} unit={{unit_id}} spec={{spec_sha256}} -->" in template
@@ -721,8 +722,8 @@ def test_landed_rows_and_the_issue_field_in_the_plan_prose(path, needle):
 TIER_PROSE = [
   ("skills/plan/references/handoff_plan.md", "| Tier | doable |"),
   ("skills/plan/references/handoff_plan.md", "| Tier | Optional; `difficult`, `doable` or `easy`, set by the author"),
-  ("skills/plan/references/handoff_plan.md", "`difficult` when the Steps leave a design choice open, the unit holds a novel algorithm or an unverified platform behaviour, or it consumes the interfaces of more than one subsystem"),
-  ("skills/plan/references/handoff_plan.md", "`easy` when the Steps are mechanical with pinned signatures and no open choice; else `doable`"),
+  ("skills/plan/references/handoff_plan.md", "`difficult` when the unit holds a novel algorithm or an unverified platform behaviour, or it consumes the interfaces of more than one subsystem"),
+  ("skills/plan/references/handoff_plan.md", "`easy` when every behaviour is mechanical (a renamed output, a new refusal line, a constant); else `doable`"),
   ("skills/plan/references/handoff_plan.md", "a section without it is doable; another word is refused as a bad `Size` is"),
   ("skills/plan/references/handoff_plan.md", "picks the builder's model and effort (`builder.tiers`; doable is `builder.model` and `builder.effort`)"),
   ("skills/plan/references/issue_template.md", "· Size: {{size}} · Tier: {{tier}}"),
@@ -888,3 +889,21 @@ def test_graph_reads_an_indented_section_heading(world, indented, form):
   code, out = graph(world, plan, card)
   assert code == 0, out
   assert body_form(body_of(world, "U02")) == form
+
+
+@pytest.mark.parametrize("needle, present", [
+  ("Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)", True),
+  ("- B<n>: <input or situation> — <expected outcome> (§<spec section>)", True),
+  ("- none: <reason>", True),
+  ("numbered from B1 with no gap", True),
+  ("the unit's Steps", False),
+  ("the Steps leave a design choice open", False),
+  ("Review focus (this unit)", False),
+  ("checked by superegm tdd-order", False),
+  ("Write the failing test", False),
+  ("test(S<n>)", False),
+])
+def test_handoff_plan_describes_the_1_3_1_unit(needle, present):
+  # §3.1: handoff_plan.md describes the 1.3.1 unit alone
+  text = " ".join((ROOT / "skills/plan/references/handoff_plan.md").read_text(encoding="utf-8").split())
+  assert (needle in text) is present, needle
