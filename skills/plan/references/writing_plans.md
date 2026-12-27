@@ -3,13 +3,13 @@ name: writing-plans
 description: Use when you have a spec or requirements for a multi-step task, before touching code
 ---
 
-<!-- From superpowers 7.0.0 (MIT); modified by SuperEGM (gsVAM), 2026: the SuperEGM Step form and its derived defaults; what a Step holds (1.2.1 §6.5); Q9 as the bar for a Step (U79); the 600-line target and the `units.*` limits (U42); the full suite is CI's (U119, 1.3 design section 3.3). -->
+<!-- From superpowers 7.0.0 (MIT); modified by SuperEGM (gsVAM), 2026: the SuperEGM Step form and its derived defaults; what a Step holds (1.2.1 §6.5); Q9 as the bar for a Step (U79); the 600-line target and the `units.*` limits (U42); the full suite is CI's (U119, 1.3 design section 3.3); the Behaviours form in place of the Step form, a plan writing no test and no implementation, and `units.max_steps` read against behaviours (U122, 1.3.1 design sections 3.1 and 3.3). -->
 
 # Writing Plans
 
 ## Overview
 
-Write implementation plans for an engineer who has not seen this codebase or this spec. Assume they write idiomatic code in the project's language once they know the exact interface and the exact test, and that they will make a reasonable choice wherever the plan leaves one open. What they cannot know is what you decided: which files, which names and signatures, which values from the spec, which tests prove each task. Document those. Give them the whole plan as bite-sized tasks. DRY. YAGNI. TDD. Frequent commits.
+Write implementation plans for an engineer who has not seen this codebase or this spec. Assume they write idiomatic code in the project's language once they know the exact interface and the exact behaviour wanted, and that they will make a reasonable choice wherever the plan leaves one open. What they cannot know is what you decided: which files, which names and signatures, which values from the spec, which behaviours each task must show. Document those, and write no test and no implementation: the engineer writes both. Give them the whole plan as bite-sized tasks. DRY. YAGNI. Frequent commits.
 
 **Announce at start:** "I'm using the writing-plans skill to create the implementation plan."
 
@@ -35,7 +35,7 @@ This structure informs the task decomposition. Each task should produce self-con
 
 ## Task Right-Sizing
 
-A task is the smallest unit that carries its own test cycle and is worth a
+A task is the smallest unit that carries its own behaviours and is worth a
 fresh reviewer's gate. When drawing task boundaries: fold setup,
 configuration, scaffolding, and documentation steps into the task whose
 deliverable needs them; split only where a reviewer could meaningfully
@@ -46,18 +46,20 @@ Aim each unit at one behaviour reviewable as one pull request of about 600
 changed lines; this is guidance, and nothing refuses on it. What `scan`
 refuses is an unfiled unit over `units.max_body_kb` (a rendered body of 25 KB
 by default), `units.max_files` (10 Scope paths) or `units.max_steps` (16
-Steps). The plan splits only through the spec: a unit over a limit needs new
+behaviours). The plan splits only through the spec: a unit over a limit needs new
 rows in the spec's `## Units` table, so the plan stops for
 `approve-spec --amend-units`, typed by the owner.
 
-## Step Granularity
+## Behaviour Granularity
 
-**Each step is one action with a checkable result:**
-- "Write the failing test" - step
-- "Run it to make sure it fails" - step
-- "Implement the minimal code to make the test pass" - step
-- "Run the tests and make sure they pass" - step
-- "Commit" - step
+**Each behaviour is one outcome with a checkable result:**
+- one input or situation, concrete enough to test
+- one observable outcome (a return value, an output line, an exit code, a file written, a refusal's text)
+- the spec line it comes from
+
+A plan lists behaviours; the order of the builder's work inside a unit (the
+test first, the run that shows it failing, the implementation, the commit) is
+the builder's, and the plan names none of it.
 
 ## Plan Document Header
 
@@ -66,7 +68,7 @@ rows in the spec's `## Units` table, so the plan stops for
 ```markdown
 # [Feature Name] Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. A task's behaviours are `- B<n>:` lines.
 
 **Goal:** [One sentence describing what this builds]
 
@@ -84,18 +86,6 @@ naming and copy rules, platform requirements — one line each, with exact
 values copied verbatim from the spec. Every task's requirements implicitly
 include this section.]
 
-## Review Focus
-
-[The five input classes or failure modes the spec implies but no task's
-tests exercise that are most likely to bite a person using this software
-— one line each, naming the input or condition and the behavior a
-reasonable person would expect, most likely first. The spec is a vision
-document: it says what the software must do, not everything it will
-meet, and its silence on an input is not permission for that input to
-break the program. Write the list here, once, with the spec in front of
-you. Then, for each line, add the test that pins it to the task that
-owns the code, in that task's own step style.]
-
 ---
 ```
 
@@ -107,7 +97,7 @@ owns the code, in that task's own step style.]
 **Files:**
 - Create: `exact/path/to/file.py`
 - Modify: `exact/path/to/existing.py`
-- Test: `tests/exact/path/to/test.py`
+- Test: `tests/exact/path/to/test.py` (the file the builder writes its tests in, create or modify)
 
 **Interfaces:**
 - Consumes: [what this task uses from earlier tasks — exact signatures]
@@ -115,81 +105,58 @@ owns the code, in that task's own step style.]
   and return types. A task's implementer sees only their own task; this
   block is how they learn the names and types neighboring tasks use.]
 
-- [ ] **Step 1: Write the failing test**
+**Definition of done:**
+1. Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)
+2. Run `pytest tests/path/test.py -q` — the task's own tests pass
+3. CI green on the head
 
-```python
-def test_specific_behavior():
-    result = function(input)
-    assert result == expected
-```
-
-- [ ] **Step 2: Run test to verify it fails**
-
-Run: `pytest tests/path/test.py::test_name -v`
-Expected: FAIL with "function not defined"
-
-- [ ] **Step 3: Implement the behaviour in `exact/path/to/file.py`**
-
-Name a signature only for a shared contract not already a Produces line.
-One line on the approach when the signature and the test leave a choice
-(which library call, which data structure); a code block only for an
-algorithm they do not determine.
-
-- [ ] **Step 4: Run test to verify it passes**
-
-Run: `pytest tests/path/test.py::test_name -v`
-Expected: PASS
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add tests/path/test.py src/path/file.py
-git commit -m "feat: add specific feature"
-```
+**Behaviours:**
+- B1: [input or situation] — [expected outcome] (§[spec section])
+- B2: [input or situation] — [expected outcome] (§[spec section])
 ````
 
-## The SuperEGM Step
+## The SuperEGM Behaviours
 
-In a SuperEGM plan a task is a unit section and a step is one group: a
-`Write` line naming the test and its path, a fence, and an `Implement` line.
-The fence carries the test's signature (its name, and a `@pytest.mark.parametrize` table copied from the spec when it gives several cases),
-one comment line saying the behaviour, and its assertions with the spec's exact values;
-a full test body appears only for an algorithm or data the assertions do not determine.
-It names an exception class or any other name only when the public or shared contract requires it, never a fixture,
-conftest attribute, private helper or monkeypatch target: those and the arrange code are the builder's,
-and a unit's Scope lists the conftest and fixture files its tests may touch (for example `tests/conftest.py`).
-The `Implement` line is one sentence: the file, the behaviour and the values the spec pins, with a signature only
-for a public or shared contract that is not already a Produces line; it never restates what the test asserts.
+In a SuperEGM plan a task is a unit section, and what it asks of its builder is
+its `Behaviours` section: one or more lines
+
+```markdown
+- B<n>: <input or situation> — <expected outcome> (§<spec section>)
+```
+
+numbered from B1 with no gap, or the single line `- none: <reason>` for a unit
+that adds or changes no behaviour (a pure refactor, a move, a change to prose
+only: prose is judged by reviewers, not pinned by new tests).
+A good behaviour has one observable outcome (a return value, an output line, an exit code, a file written or a refusal's text),
+inputs concrete enough that two builders would write tests that agree, and the spec line it comes from.
+A behaviour the unit must preserve is not a behaviour: the existing tests and the test delta guard it.
+A plan writes no test and no implementation: the builder writes both, and an example in a behaviour line is a suggestion that says so.
+A unit with behaviours names, as Scope files, the test files its builder writes its tests in, `(create)` or `(modify)`,
+and the `conftest.py` or fixture files those tests may touch (for example `tests/conftest.py`);
+otherwise its Scope names an existing test file only when the unit changes what that file pins (a re-pin or a removal),
+and the tests that guard behaviour it keeps stay out of Scope, so the test delta still guards them.
 A code cite (`path:line`) is evidence, never a requirement: `scan` refuses one on an Interfaces or Produces line, and warns, without refusing, when a body has more than ten cites into its own Scope paths.
-A rule family is one parametrized Step, never one Step per rule; a copy/rename table or an edit list is test data,
-one parametrized test over it (the test is the table) and an `Implement` line that says "make the table hold".
-The `Run` line and the closing line are optional: absent, the Step's command is `pytest <test path>::<test name> -q`,
-or `pytest <test path> -k <test name> -q` when the fence is parametrized, and the commits are
-`test(S<n>): <test name>` then `feat(S<n>): <test name>`; an explicit ``Run `<command>` `` line
-overrides the default and is the Step's one command.
+A unit with any `B<n>` behaviour carries at least one `Run` item that runs the unit's own tests.
 A unit's DoD `Run` items never run the full suite (about 11 minutes, over a Bash call's limit): a unit's own test file is a `Run` item, and the full suite is covered by `CI green on the head`.
 
-## What a Step Contains
+## What a Behaviour Contains
 
-A test Step is complete under Q9 when it has the test name, the behaviour and
-the expected values; fixtures, arrange code, helpers and private exception
-types are the builder's. Each kind of step carries what it needs and no
-detail the builder can settle alone:
+A behaviour line is complete when it has the input or situation, the expected
+outcome with the spec's exact values and the spec section it comes from; test
+names, fixtures, arrange code, helpers and private exception types are the
+builder's. Each kind of line carries what it needs and no detail the builder
+can settle alone:
 
-- **A test step:** the test's name and its assertions, as code, with the
-  spec's exact values in them.
-- **A code step:** the file it lives in, the behaviour and the specific
-  values the spec pins, with a signature only for a shared contract not
-  already a Produces line. The implementer
-  writes the body. A body appears only for an algorithm the signature and
-  tests do not determine, or for exact copy the spec fixes.
-- **A verification step:** the command to run and the output that means it
+- **A behaviour line:** one observable outcome, the input or situation concrete
+  enough that two builders would write tests that agree, the spec's exact
+  values (an output line, an exit code, a refusal's text) and the spec section.
+- **A verification item:** the command to run and the output that means it
   passed.
 - **A reference to another task:** that task's Interfaces block says what
-  to use; the plan does not repeat that task's code.
+  to use; the plan does not repeat that task's behaviours.
 
-A plan is the set of decisions the implementer cannot make alone. A plan
-longer than the code it describes has written the code instead. Lines that
+A plan is the set of decisions the implementer cannot make alone. A plan that
+carries test or code text has written the test or the code instead. Lines that
 decide nothing ("TBD", "handle edge cases", "add appropriate validation",
 "write tests for the above", a type or function no task defines) are the
 opposite failure, and the self-review catches both.
@@ -200,13 +167,13 @@ After writing the complete plan, look at the spec with fresh eyes and check the 
 
 **1. Spec coverage:** Skim each section/requirement in the spec. Can you point to a task that implements it? List any gaps.
 
-**2. Step scan:** Every test Step must be complete under Q9 (its test name, the behaviour and the expected values) and carry no private or harness detail: a line that decides nothing is a gap, a function body the signature and tests already determine is a transcript. Fix both.
+**2. Behaviour scan:** Every behaviour line must carry its input or situation, one observable outcome with the spec's exact values and its spec section, and no test or implementation text: a line that decides nothing is a gap, test or code text is a transcript. Fix both.
 
 **3. Type consistency:** Do the types, method signatures, and property names you used in later tasks match what you defined in earlier tasks? A function called `clearLayers()` in Task 3 but `clearFullLayers()` in Task 7 is a bug.
 
-**4. Review Focus:** For each input class or failure mode the spec implies, is there a task whose tests exercise it? The five uncovered ones most likely to bite a person go in the Review Focus section, and each line there gets its test added to the owning task. An empty section means you checked and found none, not that you skipped the check.
+**4. Inputs the spec is silent on:** For each input class or failure mode the spec implies, is there a task whose behaviours cover it? Where the spec fixes the outcome, the input gets a behaviour line in the task that owns the code, with that spec line as its citation. Where the spec is silent on the outcome, the plan has no spec line to cite and invents none: raise it as a `Decide before build` item for the owner, or as a spec defect (`fix-design` in plan review). An empty answer means you checked and found none, not that you skipped the check.
 
-**5. Proportion:** Compare the plan's length to the spec's. A plan several times longer than the spec it implements is a transcript of the program, not a plan. If code blocks are most of the document, replace bodies with signatures, test names and assertions, and check that each step is still complete under Q9: the test name, the behaviour and the expected values.
+**5. Proportion:** Compare the plan's length to the spec's. A plan several times longer than the spec it implements is a transcript of the program, not a plan. If code blocks are most of the document, replace them with behaviour lines and signatures, and check that each behaviour is still complete: the input or situation, the expected outcome and the spec section.
 
 If you find issues, fix them inline. No need to re-review — just fix and move on. If you find a spec requirement with no task, add the task.
 

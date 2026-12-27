@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by the elephant-goldfish-model Astra fork (gsVAM), 2026.
-# Modified by SuperEGM (gsVAM), 2026: U05's tests of graph, scan, decide and the plan skill; EGM's moved tests re-pointed at the spec-section-9.1 plan; U29's `width:` line, amendment 9's scan values, the split rules and the 1.2 docs sweep; the bytes case and the pins quoting 1.2's limits updated (U42); the optional-fields pins name `Corrected` (U90); README checks read the landing page and the docs pages its sections moved to; U121's `no-steps` grammar case re-pinned to the "neither form" refusal and the two-form grammar (1.3.1 design section 3.2).
+# Modified by SuperEGM (gsVAM), 2026: U05's tests of graph, scan, decide and the plan skill; EGM's moved tests re-pointed at the spec-section-9.1 plan; U29's `width:` line, amendment 9's scan values, the split rules and the 1.2 docs sweep; the bytes case and the pins quoting 1.2's limits updated (U42); the optional-fields pins name `Corrected` (U90); README checks read the landing page and the docs pages its sections moved to; U121's `no-steps` grammar case re-pinned to the "neither form" refusal and the two-form grammar (1.3.1 design section 3.2); U122's pins of the plan docs describing the 1.3.1 unit alone, with the Step-form pins re-pinned (1.3.1 design sections 3.1 to 3.3).
 
 """U05's tests: `graph --plan`, `scan`, `decide`, the body parsers' Step defaults and
 the `plan` skill's prose; EGM's graph/scan tests, moved here by U03, re-pointed."""
@@ -519,8 +519,9 @@ def test_plan_skill_body_names_the_phase_2_commands():
                  "references/handoff_plan.md", "references/issue_template.md", "handoff_units.json", "49,152"):
     assert needle in body, needle
   ref = (ROOT / "skills/plan/references/handoff_plan.md").read_text(encoding="utf-8")
-  for needle in ("Interfaces", "Review focus (this unit)", "Steps", "options: (a)", "; answer: (",
-                 "checked by superegm tdd-order", "Global constraints", "decision_comment_"):
+  for needle in ("Interfaces", "Behaviours", "options: (a)", "; answer: (",
+                 "Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)",
+                 "Global constraints", "decision_comment_"):
     assert needle in ref, needle
   template = (ROOT / "skills/plan/references/issue_template.md").read_text(encoding="utf-8")
   assert "<!-- superegm:handoff={{handoff_id}} unit={{unit_id}} spec={{spec_sha256}} -->" in template
@@ -592,16 +593,16 @@ def test_scan_numbers_and_warnings(world, old, new, key, limit):
   assert numbers["warnings"] == [f"{key} {numbers[key]:,} > {limit}"]
 
 
-RULES = ("the test's signature", "its assertions with the spec's exact values",
-         "a full test body appears only for an algorithm or data the assertions do not determine",
-         "one sentence", "never restates what the test asserts", "one parametrized Step, never one Step per rule",
-         "the test is the table", "make the table hold",
-         "pytest <test path>::<test name> -q", "pytest <test path> -k <test name> -q", "test(S<n>): <test name>")
+GOOD = ("one observable outcome", "two builders would write tests that agree", "the spec line it comes from",
+        "writes no test and no implementation", "`conftest.py`", "changes what that file pins",
+        "at least one `Run` item that runs the unit's own tests")
+GONE = ("test(S<n>): <test name>", "pytest <test path>::<test name> -q", "pytest <test path> -k <test name> -q",
+        "the test is the table")
 
 
-@pytest.mark.parametrize("path,needle", [(p, n) for p in ("skills/plan/SKILL.md", "skills/plan/references/writing_plans.md") for n in RULES])
+@pytest.mark.parametrize("path,needle", [(p, n) for p in ("skills/plan/SKILL.md", "skills/plan/references/writing_plans.md") for n in GOOD])
 def test_drafting_rules_in_the_plan_skill_and_writing_plans(path, needle):
-  assert needle in (ROOT / path).read_text(encoding="utf-8"), f"{path} lacks {needle!r}"
+  assert needle in " ".join((ROOT / path).read_text(encoding="utf-8").split()), f"{path} lacks {needle!r}"
 
 
 @pytest.mark.parametrize("issue, named, message", [
@@ -721,8 +722,8 @@ def test_landed_rows_and_the_issue_field_in_the_plan_prose(path, needle):
 TIER_PROSE = [
   ("skills/plan/references/handoff_plan.md", "| Tier | doable |"),
   ("skills/plan/references/handoff_plan.md", "| Tier | Optional; `difficult`, `doable` or `easy`, set by the author"),
-  ("skills/plan/references/handoff_plan.md", "`difficult` when the Steps leave a design choice open, the unit holds a novel algorithm or an unverified platform behaviour, or it consumes the interfaces of more than one subsystem"),
-  ("skills/plan/references/handoff_plan.md", "`easy` when the Steps are mechanical with pinned signatures and no open choice; else `doable`"),
+  ("skills/plan/references/handoff_plan.md", "`difficult` when the unit holds a novel algorithm or an unverified platform behaviour, or it consumes the interfaces of more than one subsystem"),
+  ("skills/plan/references/handoff_plan.md", "`easy` when every behaviour is mechanical (a renamed output, a new refusal line, a constant); else `doable`"),
   ("skills/plan/references/handoff_plan.md", "a section without it is doable; another word is refused as a bad `Size` is"),
   ("skills/plan/references/handoff_plan.md", "picks the builder's model and effort (`builder.tiers`; doable is `builder.model` and `builder.effort`)"),
   ("skills/plan/references/issue_template.md", "· Size: {{size}} · Tier: {{tier}}"),
@@ -773,7 +774,7 @@ SPLIT = [
   (PLAN_SKILL, "wave plan", True), (PLAN_SKILL, "singleton", True), (PLAN_SKILL, "`approve-spec --amend-units`", True),
   (PLAN_REF, "which the per-unit check reports as a split candidate", True), (PLAN_REF, "about twenty Step groups", False),
   (PLAN_REF, "`width: none`", True), (PLAN_REF, "(after U<b>)", True), (PLAN_REF, "Waves:", True),
-  (TEMPLATE, "24,576", False), (TEMPLATE, "ten Steps or a fenced share of 0.40", True), (TEMPLATE, "32,768", False), (TEMPLATE, "twenty Steps", False),
+  (TEMPLATE, "24,576", False), (TEMPLATE, "ten behaviours or a fenced share of 0.40", True), (TEMPLATE, "32,768", False), (TEMPLATE, "twenty Steps", False),
 ]
 
 
@@ -888,3 +889,57 @@ def test_graph_reads_an_indented_section_heading(world, indented, form):
   code, out = graph(world, plan, card)
   assert code == 0, out
   assert body_form(body_of(world, "U02")) == form
+
+
+@pytest.mark.parametrize("needle, present", [
+  ("Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)", True),
+  ("- B<n>: <input or situation> — <expected outcome> (§<spec section>)", True),
+  ("- none: <reason>", True),
+  ("numbered from B1 with no gap", True),
+  ("the unit's Steps", False),
+  ("the Steps leave a design choice open", False),
+  ("Review focus (this unit)", False),
+  ("checked by superegm tdd-order", False),
+  ("Write the failing test", False),
+  ("test(S<n>)", False),
+])
+def test_handoff_plan_describes_the_1_3_1_unit(needle, present):
+  # §3.1: handoff_plan.md describes the 1.3.1 unit alone
+  text = " ".join((ROOT / "skills/plan/references/handoff_plan.md").read_text(encoding="utf-8").split())
+  assert (needle in text) is present, needle
+
+
+@pytest.mark.parametrize("path", ["skills/plan/SKILL.md", "skills/plan/references/writing_plans.md",
+                                  "skills/plan/references/handoff_plan.md"])
+def test_plan_docs_say_what_a_good_behaviour_is(path):
+  # §3.3: a good behaviour, no test or implementation in a plan, the Scope's test files; no Step form left
+  text = " ".join((ROOT / path).read_text(encoding="utf-8").split())
+  assert all(n in text for n in GOOD), path
+  assert not any(n in text for n in GONE), path
+
+
+from superegm.graph import BODY_TEMPLATE_BEHAVIOURS
+
+
+def test_issue_template_shows_the_behaviours_layout():
+  # §3.2: the default layout is BODY_TEMPLATE_BEHAVIOURS
+  raw = (ROOT / "skills/plan/references/issue_template.md").read_text(encoding="utf-8")
+  text = " ".join(raw.split())
+  layout = raw.split("## Default layout", 1)[1].split("## Placeholders", 1)[0]
+  assert BODY_TEMPLATE_BEHAVIOURS.strip() in layout
+  assert "{{steps}}" not in layout and "{{review_focus}}" not in layout
+  assert "| `{{behaviours}}` |" in raw and "must hold `{{behaviours}}`" in text
+  assert "ten behaviours or a fenced share of 0.40" in text and "every review-focus test in its unit's Steps" not in text
+
+
+@pytest.mark.parametrize("path, needle", [
+  ("skills/plan/references/issue_template.md", "for a unit with a `B<n>` line, a `Run` item in its definition of done and a test file in its Scope"),
+  ("skills/plan/references/handoff_plan.md", "more than one `none` line"),
+  ("skills/plan/references/handoff_plan.md", "a Scope path reads as a file when its last segment holds a `.`, and as a directory otherwise"),
+  ("skills/plan/references/handoff_plan.md", "may start with the segment heads of any of the unit's DoD `Run` items"),
+  ("skills/plan/SKILL.md", "`form` (a body that reads as another form than its unit's"),
+  ("skills/plan/references/writing_plans.md", "a `Decide before build` item"),
+])
+def test_plan_docs_state_the_scan_rules_a_behaviour_unit_meets(path, needle):
+  # §3.1, §3.2: scan's `behaviour` and `form` rules as scan.py applies them, and the DoD row's last sentence
+  assert needle in " ".join((ROOT / path).read_text(encoding="utf-8").split()), (path, needle)
