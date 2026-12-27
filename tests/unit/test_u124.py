@@ -99,3 +99,69 @@ def test_only_ordinary_product_source_takes_the_fix_route(world, tmp_path, monke
     reason = "changed path outside Scope paths (not ordinary source code; a fix may not touch it)"
     assert located == ([] if routed else [f"{path} | {reason}"])
     assert ran is routed
+
+
+OTHER = "2026-12-01-other-a1b2c3"
+U07_SCOPE = ((BILLING, "modify"), ("tests/unit/test_bill.py", "create"))
+
+
+def u07_section(scope=U07_SCOPE):
+    """U07 of this handoff, after U01 in the plan: U01's section renamed, its Scope `scope`."""
+    text = section_with(scope).replace("U01", "U07").replace("Hooks", "Billing").replace("hook() -> None", "bill() -> None")
+    return "\n" + text
+
+
+def edit_json(path, change):
+    data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    change(data)
+    core.atomic_write(path, data)
+
+
+def other_handoff(w, scope_path, *, landed=False, closed=False):
+    """Handoff OTHER beside this one in the store: its row, `handoff_units.json` (U03's Scope `scope_path`) and
+    `state.json` (U03 landed in its saved status when `landed`), closed when `closed`."""
+    closed_at = "2026-12-02T00:00:00Z" if closed else None
+    core.atomic_write(w.st.path("handoffs", OTHER), {"id": OTHER, "spec": "docs/other.md", "opened_at": "2026-12-01T00:00:00Z",
+                                                     "closed_at": closed_at})
+    hs = core.handoff_store(w.st, OTHER)
+    core.atomic_write(hs.path("units"), {"units": {"U03": {"scope": [{"path": scope_path, "action": "modify"}]}}})
+    core.atomic_write(hs.path("state"), {"handoff_id": OTHER, "closed_at": closed_at, "units": {"U03": {"number": 5}},
+                                         **({"status": {"units": {"U03": {"landed": True}}}} if landed else {})})
+
+
+def owned_by(w, owner):
+    """The store as `owner` reads: U07's saved status in this handoff, or the other handoff's files."""
+    state = w.st.path("state")
+    if owner.endswith(", landed in the saved status"):
+        edit_json(state, lambda s: s.setdefault("status", {}).setdefault("units", {}).update({"U07": {"landed": True}}))
+    elif "merged on GitHub" in owner:
+        edit_json(state, lambda s: s["units"].update({"U07": {"number": 9, "pr": {"number": 71, "merged_at": "2026-11-02T00:00:00Z"}}}))
+    elif OTHER in owner:
+        other_handoff(w, "src/app" if "directory" in owner else BILLING, landed="landed in its saved status" in owner,
+                      closed="closed handoff" in owner)
+
+
+@pytest.mark.parametrize("owner, reason", [
+    ("U07 of this handoff, not landed in the saved status", "in U07's Scope; post the bug to the message board"),
+    ("U07 of this handoff, landed in the saved status", None),
+    ("U07 of this handoff, merged on GitHub with no saved status yet", "in U07's Scope; post the bug to the message board"),
+    (f"U03 of the open handoff {OTHER}, not landed", f"in {OTHER}/U03's Scope; name it in your status comment"),
+    (f"U03 of the open handoff {OTHER}, through a directory Scope path above the file", f"in {OTHER}/U03's Scope; name it in your status comment"),
+    (f"U03 of the open handoff {OTHER}, landed in its saved status", None),
+    (f"U03 of the closed handoff {OTHER}", None),
+])
+def test_a_fix_may_not_touch_a_file_an_open_unit_owns(world, tmp_path, monkeypatch, owner, reason):
+    # as Step 1 with path src/app/billing.py, which `owner`'s Scope holds (its handoff's `handoff_units.json`; landed is
+    # `report.unit_view(state, unit)["landed"]` of its handoff's `state.json`); `prechecked` is the same reading of the
+    # lines `superegm precheck --unit U01 --pr-body <file>` prints in the builder's worktree on the same head
+    fixes = [f"{BILLING}: pytest {FIX_TEST}::test_bug -q — rounds half down"]
+    w = fix_world(world, tmp_path, monkeypatch, fixes, base={BILLING: BUG}, head={BILLING: FIXED},
+                  extra_sections=u07_section() if owner.startswith("U07") else "")
+    owned_by(w, owner)
+    builder_worktree(world, tmp_path, monkeypatch, w)
+    _, _, checked = precheck(world, w, tmp_path, pr_body_with(fixes))
+    prechecked = naming(checked, BILLING)
+    monkeypatch.chdir(world.repo)
+    located = naming(collected(world, w)[0], BILLING)
+    assert located == ([] if reason is None else [f"src/app/billing.py | changed path outside Scope paths ({reason})"])
+    assert prechecked == located
