@@ -301,8 +301,8 @@ def behaviour_lines(body: str, pr_body: str, config: dict = None) -> tuple:
       finding = (b, f"behaviour: {b} command refused (past the map cap of {cap} lines): {shown}")
     elif (holds := HOLDS_RE.match(command)):  # a plan error the builder found: no command, raised already contested
       finding = (b, f"behaviour: {b} holds on the base ({shown_text(holds.group(1), config)})")
-    elif (reason := check_command(command, heads)) is not None:
-      finding = (b, f"behaviour: {b} command refused ({shown_text(reason, config)}): {shown}")
+    elif (reason := check_command(command, heads)) is not None:  # a reason never holds `): `, so the first one ends it
+      finding = (b, f"behaviour: {b} command refused ({shown_text(reason, config).replace('): ', ') ')}): {shown}")
     else:
       finding = None
     entries.append({"id": b, "command": command, "stem": stem, "finding": finding})
@@ -345,7 +345,8 @@ RUN_KINDS = ("passes on the base", "fails on the head", "ran no passing test", "
 def behaviour_key(claim: str):
   """A `behaviour:` claim's carry key (1.3.1 design section 4.2): `(B<n>, kind, command)`, the command as the claim
   shows it (` ¦ ` rewritten and `review.mask`ed, as both a posted and a new claim carry it) and None for a
-  command-free kind; a refusal keyed on its reason and command together. None for any other claim."""
+  command-free kind; a refusal keyed on its command alone, never its reason (the text after the first `): `, which
+  no reason holds). None for any other claim."""
   m = re.match(r"behaviour: (B\d+) (.*)$", claim)
   if not m:
     return None
@@ -356,8 +357,8 @@ def behaviour_key(claim: str):
   for kind in RUN_KINDS:
     if rest.startswith(f"{kind} (") and rest.endswith(")"):
       return b, kind, rest[len(kind) + 2:-1]
-  if rest.startswith("command refused ("):
-    return b, "command refused", rest[len("command refused "):]
+  if rest.startswith("command refused (") and "): " in rest:
+    return b, "command refused", rest.split("): ", 1)[1]
   return None
 
 
