@@ -1146,6 +1146,8 @@ def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope
   items = body_mod.dod_items(body)
   present = {path for _, kind, path in items if kind == "exists" and (worktree / path).exists()}
   named = {test_path for _, test_path, _ in body_mod.step_paths(body) if test_path}
+  if body_mod.form(body) == "1.3.1":  # the Scope paths that read as files (a `.` in the last segment), never a directory (1.3.1 design section 4.3)
+    named = {path for path in scope if "." in path.rstrip("/").rsplit("/", 1)[-1]}
   delta = test_delta(*delta_files(worktree, merge_base, head, commits, named), named)
   pasted = {int(m.group(1)): m.group(2) for m in DOD_RESULT_RE.finditer(pr_body)}
   runs, texts = {}, {}
