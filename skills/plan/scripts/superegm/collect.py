@@ -25,7 +25,7 @@ import superegm as core
 from superegm import body as body_mod, review, tdd_order
 from superegm.decision import PATH_LINE, SPEC_CLAIM, binding_rulings, check_respec, cites, consumed_comments, recorded_rulings
 from superegm.foreman import head_review_id
-from superegm.launch_builder import DOD_RESULT_RE, SENTINEL, launched_pairs
+from superegm.launch_builder import DOD_RESULT_RE, SENTINEL, launched_pairs, segment_heads
 from superegm.orient import TEST_RE
 from superegm.prepare import HEADER_RE
 
@@ -184,6 +184,69 @@ def check_command(command: str, heads: set) -> str | None:
     if segment[0] not in heads:
       return f"{segment[0]} starts no DoD Run item"
   return None
+
+
+MAP_LINE_RE = re.compile(r"^(B\d+):[ \t]*(.*?)\s*$")  # a `### Behaviours` map line: `B<n>: <command>`
+
+
+def behaviour_map(pr_body: str) -> list:
+  """`(id, command)` per `B<n>: <command>` line of the fence right under the PR body's `### Behaviours` heading."""
+  lines = pr_body.splitlines()
+  start = next((i for i, line in enumerate(lines) if line.strip() == "### Behaviours"), None)
+  if start is None:
+    return []
+  found, fenced = [], False
+  for line in lines[start + 1:]:
+    if line.strip().startswith("```"):
+      if fenced:
+        break
+      fenced = True
+    elif fenced and (m := MAP_LINE_RE.match(line.strip())):
+      found.append((m.group(1), m.group(2)))
+    elif not fenced and line.strip():
+      break  # a heading with no fence under it maps nothing
+  return found
+
+
+def shown_text(text: str, config: dict) -> str:
+  """Builder text in a claim, as a DoD claim carries it: ` | ` written ` ¦ `, then `review.mask`ed."""
+  return review.mask(text.replace(" | ", " ¦ "), config or {})
+
+
+def behaviour_lines(body: str, pr_body: str, config: dict = None) -> tuple:
+  """The map read against the unit (1.3.1 design section 4.2, Mapped and Admissible): `(entries, unmapped)`, an
+  entry per map line, `{id, command, stem, finding}` (`stem` the output files' name, `B<n>` or `B<n>-<k>` when
+  B<n> has several lines; `finding` the line's `(location, claim)` when it is not run, None when it is admitted),
+  and `unmapped` the `has no test` findings of the unit's behaviours no line names."""
+  items = body_mod.dod_items(body)
+  heads = {h for _, kind, cmd in items if kind == "run" for h in segment_heads(cmd)}
+  ids = [b for b, _ in body_mod.behaviours(body)]
+  marker = next((m for line in body.splitlines() if (m := body_mod.MARKER_RE.match(line))), None)
+  unit = marker.group(2) if marker else "the unit"
+  cap = 3 * int(((config or {}).get("units") or {}).get("max_steps") or 16)
+  lines = behaviour_map(pr_body)
+  several = {b for b, _ in lines if sum(1 for x, _ in lines if x == b) > 1}
+  order, entries = {}, []
+  for n, (b, command) in enumerate(lines, 1):
+    order[b] = order.get(b, 0) + 1
+    stem = f"{b}-{order[b]}" if b in several else b
+    shown = shown_text(command, config)
+    if b not in ids:
+      finding = (b, f"behaviour: {b} is not a behaviour of {unit}")
+    elif n > cap:
+      finding = (b, f"behaviour: {b} command refused (past the map cap of {cap} lines): {shown}")
+    elif (reason := check_command(command, heads)) is not None:
+      finding = (b, f"behaviour: {b} command refused ({shown_text(reason, config)}): {shown}")
+    else:
+      finding = None
+    entries.append({"id": b, "command": command, "stem": stem, "finding": finding})
+  named = {b for b, _ in lines}
+  return entries, [(b, f"behaviour: {b} has no test") for b in ids if b not in named]
+
+
+def behaviour_findings(entries: list, unmapped: list) -> list:
+  """The behaviour findings in map order, then the unmapped behaviours' `has no test`."""
+  return [e["finding"] for e in entries if e["finding"] is not None] + unmapped
 
 
 OPERATORS = ("==", " in ", "raises", "match=")  # a paired head line lacking one of its base line's is weakened
@@ -996,18 +1059,20 @@ def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope
     out = lambda i: out_dir / f"{i}.out"
     texts = {int(i): (out(i).read_text(encoding="utf-8", errors="replace") if out(i).is_file() else "", pasted[int(i)])
              for i in runs}  # each side's whole text: its last count line is compared, not its last line
+  entries, unmapped = behaviour_lines(body, pr_body, config)
+  behaviours = behaviour_findings(entries, unmapped)
   found = worktree_findings(body, scope, worktree, changed, pr_body, commits, rulings, links, runs=runs, texts=texts,
-                            config=config, present=present, delta=delta, prior=prior, times=times)
+                            config=config, present=present, delta=delta, prior=prior, times=times, behaviours=behaviours)
   return found, {"changed": changed, "commits": commits, "present": present, "delta": delta, "runs": runs,
                  "texts": texts, "pasted": pasted}
 
 
 def worktree_findings(body: str, scope: list, worktree: Path, changed: list, pr_body: str, commits: list, rulings: list,
                       links: dict, runs: dict = None, texts: dict = None, config: dict = None, present: set = None,
-                      delta: list = None, prior: dict = None, times: dict = None) -> list:
+                      delta: list = None, prior: dict = None, times: dict = None, behaviours: list = ()) -> list:
   """`(location, claim)` per worktree finding in the foreman's order: the fenced-output and `Exists` checks, the
   `dod-<n>` re-runs, the `test-delta:` entries (`delta` trimmed in place of what an owner's ruling allows), scope,
-  tdd-order. `prior` holds the posted rounds' fids: `dod` (to item number), `delta` (to its posted entries), `scope`
+  tdd-order, then the behaviour gate's `behaviour:` findings (`behaviours`, 1.3.1 design section 4.2). `prior` holds the posted rounds' fids: `dod` (to item number), `delta` (to its posted entries), `scope`
   (to its path), `tdd` (to its failure); `links` the contest links a ruling on a copy follows back to the original;
   `times` each ruling's time by comment id (`ruling_times`), which binds a test-delta settlement to its entry."""
   prior, links, found = prior or {}, links or {}, []
@@ -1057,6 +1122,7 @@ def worktree_findings(body: str, scope: list, worktree: Path, changed: list, pr_
       continue
     step = re.match(r"S(\d+):", failure) or re.search(r"test\(S(\d+)\)", failure)
     found.append((tests.get(int(step.group(1)), "tests/") if step else "tests/", f"tdd-order: {failure}"))
+  found += list(behaviours)
   return found
 
 
