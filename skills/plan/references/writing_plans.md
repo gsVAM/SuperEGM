@@ -171,7 +171,7 @@ After writing the complete plan, look at the spec with fresh eyes and check the 
 
 **3. Type consistency:** Do the types, method signatures, and property names you used in later tasks match what you defined in earlier tasks? A function called `clearLayers()` in Task 3 but `clearFullLayers()` in Task 7 is a bug.
 
-**4. Inputs the spec is silent on:** For each input class or failure mode the spec implies, is there a task whose behaviours cover it? The ones most likely to bite a person using this software each get a behaviour line in the task that owns the code. An empty answer means you checked and found none, not that you skipped the check.
+**4. Inputs the spec is silent on:** For each input class or failure mode the spec implies, is there a task whose behaviours cover it? Where the spec fixes the outcome, the input gets a behaviour line in the task that owns the code, with that spec line as its citation. Where the spec is silent on the outcome, the plan has no spec line to cite and invents none: raise it as a `Decide before build` item for the owner, or as a spec defect (`fix-design` in plan review). An empty answer means you checked and found none, not that you skipped the check.
 
 **5. Proportion:** Compare the plan's length to the spec's. A plan several times longer than the spec it implements is a transcript of the program, not a plan. If code blocks are most of the document, replace them with behaviour lines and signatures, and check that each behaviour is still complete: the input or situation, the expected outcome and the spec section.
 

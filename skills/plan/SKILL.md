@@ -171,7 +171,7 @@ The `set` reviewer reads that line to grade a chain it names `low`; it checks it
     `scan: <n> problem(s)`. The rules are spec section 9.1's: `body-size`
     (over 49,152 bytes: split the unit), `checkbox`, `placeholder`,
     `consumes-undefined`, `consumes-producer`, `global-constraints`,
-    `behaviour`, `interface-cite`, `decision-blocking`, `units-limit` (an unfiled unit over
+    `behaviour`, `form` (a body that reads as another form than its unit's, as when a template puts `{{behaviours}}` under another heading), `interface-cite`, `decision-blocking`, `units-limit` (an unfiled unit over
     a `units.*` limit, as above: split it through `approve-spec --amend-units`), and the raw-text
     `banned-term`, `mention`, `merge-marker`, `dod-missing`. A `units: units.<key>: …` line
     has no unit: that `units` value in `.superegm/config.json` is out of range, so fix it

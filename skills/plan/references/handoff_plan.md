@@ -82,7 +82,7 @@ Decide before build
 | --- | --- |
 | Heading | `### U<nn>: <title>`. Ids are stable: never renumber; a new unit takes the next number. |
 | Objective | One sentence, not empty. |
-| Scope paths | Comma-separated `` `path` (create\|modify\|delete) ``; a path may be a directory; nothing else in the cell. |
+| Scope paths | Comma-separated `` `path` (create\|modify\|delete) ``; a path may be a directory (a unit with a `B<n>` line still names a test file as a file, section 3); nothing else in the cell. |
 | Design range | `` `path:start-end (heading)` `` into the frozen spec, start <= end. |
 | Blocked by | `none` or unit ids, comma-separated. A blocker is a unit whose code this unit calls, whose change it extends or whose interface it consumes; a file both edit is a `Shared files` order, never a blocker. |
 | Shared files | `none` or `` `path`: after U01, before U05 `` items separated by `; `. Read as a merge order: `after` merges after that unit, `before` merges before it; readiness reads `Blocked by` alone (an approval without `rounds` keeps 1.2's edges). |
@@ -92,7 +92,7 @@ Decide before build
 | Issue | Optional; `#<n>`, an open issue in `config.repo` that `file` adopts instead of creating one; `graph` refuses a `#<n>` the spec's `## Units` section does not name; the dry run heads such a unit `### edit #<n> <unit> (old body sha256 <hex>)` where a created unit reads `### issue <unit>`. |
 | Corrected | Optional; `R<n>[, R<m>…]`, the respecs a `replan: R<n>` section was rewritten from, its Design range then in the new approval's lines; `graph` alone records it as `handoff_units.json`'s `units.<U>.corrected`, which clears the mark, and moves `units.<U>.rendered_under` to the latest approval (a `decide` render records nothing); `graph` refuses another form, and an id that names no applied respec of the handoff (no approval entry of kind `respec` carries it). Each `graph` replaces `corrected` with the ids the row names now, so removing the row (or an id from it) brings the `replan: R<n>` mark back. Whenever the row names an id `corrected` did not hold, `graph` moves `rendered_under` to the latest approval and reads the section's Design range as written in its lines, uncarried, without checking that the section was rewritten or that R<n> touched the unit: write the row only on a section rewritten against the latest approved text. An unfiled section without it keeps the lines it was written under (`rendered_under`; a record written before U90 has none and counts as written under the last approval whose sha256 is its `design.sha256`, an after-void one included): `graph` renders its Design range carried from that approval through each later approval entry of the handoff (a respec's or an after-void one alike), by the `difflib` line map of each consecutive pair of approved texts, never rewriting the plan file; an approved text no commit holds is refused (`respec: no commit holds approval <sha7> of <spec>`). |
 | Interfaces | One item per line: `- Consumes: <name> (U<nn>)` names what this unit uses and the producing unit; `- Produces: <name>` what later units rely on. A name is `fn(params) -> type` for a Python interface, `superegm <sub> <flags> → <stdout shape>; exit <codes>` for a helper subcommand, or `<file> key <path>` for a store field; `scan` matches on the identifier before `(`, the subcommand words, or the key path, and refuses a Consumes no sibling produces or whose producer is not a direct or transitive blocker. |
-| Definition of done | Numbered items. Item 1 is always `Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)`; every other item is ``Run `<command>` — <what passing means>``, ``Exists `<path>` `` or `CI green on the head`. Only `Run` items are commands. |
+| Definition of done | Numbered items. Item 1 is always `Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)`; every other item is ``Run `<command>` — <what passing means>``, ``Exists `<path>` `` or `CI green on the head`. Only `Run` items are commands. Behaviour and fix commands may start with the segment heads of any of the unit's DoD `Run` items. |
 | Behaviours | One or more lines `` - B<n>: <input or situation> — <expected outcome> (§<spec section>) ``, numbered from B1 with no gap; or a single line `- none: <reason>`. A unit has no review-focus section, no `Steps` section and no test code (section 3). |
 | Decide before build | `- none`, or `- D<n> <question> options: (a) <option>; (b) <option>[; …]; owner: <owner>; default: (a); blocking: yes\|no` with two or more options and the default among them. `decide` appends `; answer: (b)` to the line of an unfiled unit; a `blocking: yes` item without an answer keeps the unit from passing `scan`. |
 
@@ -155,8 +155,13 @@ suggestion and says so.
 
 A unit has no review-focus section and no `Steps` section. `scan`'s `behaviour`
 rule refuses a malformed behaviour line, an id out of sequence, a `B<n>` line
-without a `(§…)` citation, a `none` line beside a `B<n>` line, and a unit with
-a `B<n>` line but no DoD `Run` item.
+without a `(§…)` citation, a `none` line beside a `B<n>` line, more than one
+`none` line, a unit with a `B<n>` line but no DoD `Run` item, and a unit with a
+`B<n>` line whose Scope names no test file as a file: a Scope path reads as a
+file when its last segment holds a `.`, and as a directory otherwise, so a test
+directory alone does not satisfy the rule. A unit with the `none` line needs
+neither a `Run` item nor a test file. Its `form` rule refuses a rendered body
+whose form differs from its unit's.
 
 A code cite (`path:line`) is evidence, never a requirement. `scan` refuses a
 `:<line>` cite on an Interfaces or Produces line, because a consumer would

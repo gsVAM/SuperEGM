@@ -105,8 +105,9 @@ reviewer. No checklist item, no placeholder line (`TBD`, `handle edge cases`,
 `add appropriate validation`, `write tests for the above`), no Consumes no
 sibling produces or whose producer is not a blocker, global constraints
 present, and the `behaviour` rule held: every behaviour line well formed, in
-sequence and cited to the spec, a `Run` item in the unit's definition of done
-and a test file named in its Scope; every blocking
+sequence and cited to the spec, and, for a unit with a `B<n>` line, a `Run` item in its definition of done and a test file in its Scope
+(a Scope path reads as a file when its last segment holds a `.`); a unit with
+the `- none:` line needs neither; every blocking
 decision answered. No banned term and no bare `@name` anywhere in the text,
 code spans and fenced blocks included, because the scan is not code-aware;
 no merge markers. A mention that legitimately belongs in a body is listed in
