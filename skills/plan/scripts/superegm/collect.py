@@ -1151,7 +1151,8 @@ def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope
   delta = test_delta(*delta_files(worktree, merge_base, head, commits, named), named)
   pasted = {int(m.group(1)): m.group(2) for m in DOD_RESULT_RE.finditer(pr_body)}
   runs, texts = {}, {}
-  entries, unmapped = behaviour_lines(body, pr_body, config)
+  # the behaviour gate is a 1.3.1 body's alone: a 1.3.0 body's PR body map, if any, is read as in 1.3, not at all
+  entries, unmapped = behaviour_lines(body, pr_body, config) if body_mod.form(body) == "1.3.1" else ([], [])
   if out_dir is not None:  # every input is read; the files a run could edit are held whole, then the `Run` items run
     git_config = worktree / core.run_git(["rev-parse", "--git-common-dir"], worktree).strip() / "config"
     held = {path: path.read_bytes() if path.is_file() else None for path in [*hold, git_config]}
