@@ -244,9 +244,71 @@ def behaviour_lines(body: str, pr_body: str, config: dict = None) -> tuple:
   return entries, [(b, f"behaviour: {b} has no test") for b in ids if b not in named]
 
 
-def behaviour_findings(entries: list, unmapped: list) -> list:
-  """The behaviour findings in map order, then the unmapped behaviours' `has no test`."""
-  return [e["finding"] for e in entries if e["finding"] is not None] + unmapped
+def behaviour_findings(entries: list, unmapped: list, config: dict = None) -> list:
+  """The behaviour findings in map order, a line's own (not run) or its runs' (base, then head), then the unmapped
+  behaviours' `has no test`. A run's finding is located at its output file, `behaviour/<stem>-base.txt` or
+  `-head.txt`; a run the deadline left unstarted at `B<n>`. A base run exiting 0 `passes on the base`; a head run
+  exiting non-zero `fails on the head`, and a `pytest` run counting no passed test `ran no passing test`; a run the
+  deadline cut or left unstarted `timed out on the base|head`."""
+  found = []
+  for e in entries:
+    if e["finding"] is not None:
+      found.append(e["finding"])
+      continue
+    b, shown = e["id"], shown_text(e["command"], config)
+    for side in ("base", "head"):
+      run = e.get(side)
+      if run is None:
+        continue
+      at = b if run["summary"] is None else f"behaviour/{e['stem']}-{side}.txt"
+      if run["timed_out"]:
+        found.append((at, f"behaviour: {b} timed out on the {side} ({shown})"))
+      elif side == "base" and run["exit"] == 0:
+        found.append((at, f"behaviour: {b} passes on the base ({shown})"))
+      elif side == "head" and run["exit"] != 0:
+        found.append((at, f"behaviour: {b} fails on the head ({shown})"))
+      elif side == "head" and is_pytest(e["command"]) and (counts(run["out"]) or (0, 0))[0] == 0:
+        found.append((at, f"behaviour: {b} ran no passing test ({shown})"))
+  return found + unmapped
+
+
+def is_pytest(command: str) -> bool:
+  """A `pytest` run: a token, in any `&&` segment, is `pytest` or ends in `/pytest` (`python3 -m pytest` counts)."""
+  lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+  lexer.commenters, lexer.whitespace_split = "", True
+  return any(t == "pytest" or t.endswith("/pytest") for t in lexer)
+
+
+def behaviour_runs(entries: list, worktree: Path, merge_base: str, head: str, gh: str, deadline: float, out_dir: Path) -> None:
+  """Each admitted entry's runs, set on it as `base` and `head` (`run_mapped`'s record): first every base run, in
+  a `git clone --shared` of `worktree` (through `core.run_git`, hook-free, no worktree registered, no `origin`)
+  under a temporary directory, checked out at `merge_base` with every test file (`TEST_RE`) the head adds or
+  changes copied in; then every head run in `worktree`. Each run's whole output is written to
+  `out_dir/<stem>-base.txt` or `-head.txt`."""
+  if not entries:
+    return
+  tree = Path(tempfile.mkdtemp(prefix="superegm-behaviour-")) / "tree"
+  core.run_git(["clone", "--quiet", "--shared", "--no-checkout", str(worktree), str(tree)], worktree)
+  core.run_git(["remote", "remove", "origin"], tree)
+  core.run_git(["checkout", "--quiet", "--detach", merge_base], tree)
+  tests = [p for p in core.run_git(["diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", merge_base, head],
+                                   worktree).split("\0") if p and TEST_RE.search(p)]
+  if tests:
+    core.run_git(["checkout", "--quiet", head, "--", *tests], tree)
+  env = run_env(gh, tree)
+  for e in entries:
+    e["base"] = kept_run(e, "base", tree, env, deadline, out_dir)
+  env = run_env(gh, worktree)
+  for e in entries:
+    e["head"] = kept_run(e, "head", worktree, env, deadline, out_dir)
+
+
+def kept_run(entry: dict, side: str, cwd: Path, env: dict, deadline: float, out_dir: Path) -> dict:
+  """`run_mapped` of the entry's command, its whole output written to `out_dir/<stem>-<side>.txt` when it started."""
+  run = run_mapped(entry["command"], cwd, env, deadline)
+  if run["summary"] is not None:
+    core.atomic_write(out_dir / f"{entry['stem']}-{side}.txt", run["out"])
+  return run
 
 
 OPERATORS = ("==", " in ", "raises", "match=")  # a paired head line lacking one of its base line's is weakened
@@ -1060,7 +1122,10 @@ def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope
     texts = {int(i): (out(i).read_text(encoding="utf-8", errors="replace") if out(i).is_file() else "", pasted[int(i)])
              for i in runs}  # each side's whole text: its last count line is compared, not its last line
   entries, unmapped = behaviour_lines(body, pr_body, config)
-  behaviours = behaviour_findings(entries, unmapped)
+  if out_dir is not None:  # the behaviour map's admitted commands (1.3.1 design section 4.2), outputs beside `out_dir`
+    behaviour_runs([e for e in entries if e["finding"] is None], worktree, merge_base, head,
+                   gh or shutil.which("gh") or "gh", deadline, out_dir.parent / "behaviour")
+  behaviours = behaviour_findings(entries, unmapped, config)
   found = worktree_findings(body, scope, worktree, changed, pr_body, commits, rulings, links, runs=runs, texts=texts,
                             config=config, present=present, delta=delta, prior=prior, times=times, behaviours=behaviours)
   return found, {"changed": changed, "commits": commits, "present": present, "delta": delta, "runs": runs,
