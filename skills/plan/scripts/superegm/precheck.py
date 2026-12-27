@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: the builder's precheck of spec section 6.3 (U67); the rulings' times passed to `worktree_checks` as `collect` passes them, so a test-delta settlement binds the same entry (U102, 1.3 design section 3.5); the behaviour gate's run outputs kept as a DoD run's are, and a `holds on the base` map line listed as expected and not counted (U123, 1.3.1 design section 4.2).
+# Added by SuperEGM (gsVAM), 2026: the builder's precheck of spec section 6.3 (U67); the rulings' times passed to `worktree_checks` as `collect` passes them, so a test-delta settlement binds the same entry (U102, 1.3 design section 3.5); the behaviour gate's run outputs kept as a DoD run's are, and a `holds on the base` map line listed as expected and not counted (U123, 1.3.1 design section 4.2); the `### Fixes` route's open units passed as `collect` passes them, and a fix run's output kept as a behaviour run's is (U124, 1.3.1 design section 5).
 
 """superegm precheck: the foreman's checks that need only the worktree, run by the builder in its own worktree
 before every push: each DoD item's fenced output and `Run` command, the test delta, the scope check and the
@@ -9,7 +9,7 @@ and, from round 2, the unit's posted rounds, recorded rulings and issue comments
 reported again. The `Run` items run in a separate clone of HEAD under a temporary directory, never in the
 builder's worktree or repository; a run's output is kept in a temporary directory of its own when a `dod-<n>`
 finding names it, and removed by the unit's next precheck (or at once, when no finding names it); so is a behaviour
-run's, under `behaviour/` in the same directory. A `holds on the base` map line is printed as expected and not
+run's, under `behaviour/` in the same directory, and a `### Fixes` run's, under `fix/`. A `holds on the base` map line is printed as expected and not
 counted. One line per finding in the foreman's grammar, numbered for the round the next dispatch
 takes; exit 0 when there is none."""
 
@@ -85,15 +85,19 @@ def run(args):
       found, _ = collect.worktree_checks(tree, merge_base, head, body, scope, pr_body, rulings, prior["links"], prior,
                                          deadline=deadline, out_dir=out_dir, config=handoff.config,  # `collect`'s own
                                          times=collect.ruling_times(comments, collect.recorded_times(data)),  # its ruling times too
-                                         behaviour_dir=out_dir / "behaviour")  # each behaviour run's output, kept beside the DoD ones
+                                         behaviour_dir=out_dir / "behaviour",  # each behaviour run's output, kept beside the DoD ones
+                                         fix_dir=out_dir / "fix",  # and each fix run's
+                                         owners=collect.open_scopes(handoff, unit))  # the open units `collect` reads
   except BaseException:
     shutil.rmtree(out_dir, ignore_errors=True)
     raise
   kept = lambda m: str(out_dir / f"{m.group(1)}.out")
-  # a behaviour run's output is moved only for a `behaviour:` finding, never a repository path of the same shape
+  # a behaviour or fix run's output is moved only for a `behaviour:` or `fix:` finding, never a repository path of the same shape
   run_output = lambda location, claim: re.sub(r"^behaviour/(B\d+(?:-\d+)?-(?:base|head)\.txt)$",
                                               lambda m: str(out_dir / "behaviour" / m.group(1)), location) \
-      if claim.startswith("behaviour: ") else location
+      if claim.startswith("behaviour: ") else re.sub(r"^fix/(F\d+-(?:restored|head)\.txt)$",
+                                                     lambda m: str(out_dir / "fix" / m.group(1)), location) \
+      if claim.startswith("fix: ") else location
   named = [(run_output(re.sub(r"^dod/(\d+)\.txt$", kept, location), claim), claim) for location, claim in found]
   if named == found:  # no finding names a run's output: nothing is left behind
     shutil.rmtree(out_dir, ignore_errors=True)

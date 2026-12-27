@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # From the elephant-goldfish-model (gsVAM), 2026.
-# Modified by SuperEGM (gsVAM), 2026: EGM's `cmd_prepare` as the prepare module, keyed by the dispatch id; the fetched tip is the round's head; `pr_body.md` and `comments.md` beside the diff and the CI file; the App path's builder login (U15); the Astra brief and the lane's word on the `prepared:` line (U17); `r<n>/spec_range.md` at the marker's sha, the brief's range read from it (U20); the review worktree removed by force and its git calls hook-free (U25); `runcards` in its writes, allowed ahead of the Astra brief's instructions render on the card, which U38 adds (U37); `head_launch` of a round, the `recorded_at` comparison of `amendments.md` and the Astra brief's `Amendments` section (U97); the Astra brief ends with the instructions section rendered for role reviewers, lane astra, on the child card (U38); `amendments.md`'s `# Spec corrections` from the head launch's `respecs` (U86); the `prepared:` line prints the full 40-hex head (U101, 1.3 design section 3.4).
+# Modified by SuperEGM (gsVAM), 2026: EGM's `cmd_prepare` as the prepare module, keyed by the dispatch id; the fetched tip is the round's head; `pr_body.md` and `comments.md` beside the diff and the CI file; the App path's builder login (U15); the Astra brief and the lane's word on the `prepared:` line (U17); `r<n>/spec_range.md` at the marker's sha, the brief's range read from it (U20); the review worktree removed by force and its git calls hook-free (U25); `runcards` in its writes, allowed ahead of the Astra brief's instructions render on the card, which U38 adds (U37); `head_launch` of a round, the `recorded_at` comparison of `amendments.md` and the Astra brief's `Amendments` section (U97); the Astra brief ends with the instructions section rendered for role reviewers, lane astra, on the child card (U38); `amendments.md`'s `# Spec corrections` from the head launch's `respecs` (U86); the `prepared:` line prints the full 40-hex head (U101, 1.3 design section 3.4); the Astra brief's `### Fixes` line for a 1.3.1 body (U124, 1.3.1 design section 4.4).
 
 """superegm prepare: fetch the PR into refs/superegm, add the review worktree, write the diff, CI, PR body and comments."""
 
@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 
 import superegm as core
-from superegm import foreman, instructions, launch_builder, review, status
+from superegm import body as body_mod, foreman, instructions, launch_builder, review, status
 from superegm.launch import app_login, load_launches
 
 WRITES = frozenset(['foreman', 'review', 'runcards'])  # the store kinds this subcommand writes; `runcards` is allowed for the Astra brief's card render, which U38 adds (U37)
@@ -19,6 +19,8 @@ CONFIG_DEFAULTS, INIT_STEP, DOCTOR_CHECKS = {}, "", None  # no config key, init 
 SKILLS = frozenset(['wave'])  # the skills whose card this subcommand accepts
 AGED = ("**Deviation", "**Decision D", "**Ruling:**", "**Reply ", "**Seam:**")  # the comment kinds kept regardless of age (section 11; a reply answers a ruling that may be older than the last posted round)
 HEADER_RE = re.compile(r"^### (issue|pr) #(\d+) comment (\d+) by (\S+) at (\S+)$")  # comments.md's entry header
+FIXES_LINE = ("Scope: a path the PR body's `### Fixes` section declares is not out of Scope, unless it is not product "
+              "source (the code the product runs, not what builds, tests, configures, checks or documents it).")
 
 
 def register(subparsers):
@@ -141,7 +143,8 @@ def prior_round_text(st, rid, previous) -> str:
 def astra_brief(st, root: Path, unit: str, r: Path, diff: bytes, ci: dict, pr_body: str, previous, card: str) -> str:
   """Write `r<n>/astra_brief.md` when the head review's panel seats `astra` and fewer than two runs were
   incomplete, the `# Repository instructions` section for role reviewers, lane astra, last (rendered on `card` through the
-  store-once path when none is stored there, so the Astra record copies the manifest the brief carried); return the lane's word for the `prepared:` line: `astra: off | ok <runner> | not installed | stopped`."""
+  store-once path when none is stored there, so the Astra record copies the manifest the brief carried), and before it,
+  for a 1.3.1 body, the one `FIXES_LINE`, outside the fenced sections; return the lane's word for the `prepared:` line: `astra: off | ok <runner> | not installed | stopped`."""
   rid = review.head_review_id(st, unit)
   panel = review.load_review(st, rid) if rid else None
   if not panel or "astra" not in panel["reviewers"]:
@@ -153,7 +156,10 @@ def astra_brief(st, root: Path, unit: str, r: Path, diff: bytes, ci: dict, pr_bo
               ("CI", json.dumps(ci, indent=2)), ("PR body", pr_body), ("Comments", core.read_text(r / "comments.md")),
               ("Amendments", core.read_text(r / "amendments.md")), ("Prior round", prior_round_text(st, rid, previous))]
   _, section = instructions.render_stored(st, "reviewers", "astra", card=card, handoff_id=st.handoff_id)
-  core.atomic_write(r / "astra_brief.md", "".join(f"# {name}\n\n````\n{text}\n````\n\n" for name, text in sections) + section)
+  # a 1.3.1 body's one line of `change-review`'s rule, outside the fenced sections and before the instructions (1.3.1
+  # design section 4.4); `collect` applies section 5's filter and its open-unit exclusion
+  fixes = (FIXES_LINE + "\n\n") if body_mod.form(body) == "1.3.1" else ""
+  core.atomic_write(r / "astra_brief.md", "".join(f"# {name}\n\n````\n{text}\n````\n\n" for name, text in sections) + fixes + section)
   runner = foreman.runner_path()
   return f"astra: ok {runner}" if runner else "astra: not installed"
 
