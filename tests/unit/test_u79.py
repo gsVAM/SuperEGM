@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U79's pins of spec section 6.5 (the planning documents, the Step grammar, scan's cite rules).
-# Modified by SuperEGM (gsVAM), 2026: the readiness plan remit read by the body's form (U132).
+# Modified by SuperEGM (gsVAM), 2026: the readiness plan remit read by the body's form (U132, 1.3.1 design section 3.3).
 
 """U79: the planning documents state section 6.5's rules; an old-grammar and a new-grammar plan read the same;
 scan refuses a line cite on a Consumes/Produces line and only warns on more than ten Scope cites."""

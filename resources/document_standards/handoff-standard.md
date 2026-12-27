@@ -2,8 +2,7 @@
 Added by the elephant-goldfish-model Astra fork (gsVAM), 2026: the standard
 for the handoff plan. Not part of google/elephant-goldfish-model.
 Modified by SuperEGM (gsVAM), 2026: questions 8–11, severities high|medium|low, the fix-design path.
-Modified by SuperEGM (gsVAM), 2026: the complete Step, the fence's private detail, the blocking question's failure scenario (1.2.1 §6.5); Q9 and Q11 named in their text (U79).
-Modified by SuperEGM (gsVAM), 2026: questions 9 to 11 of a 1.3.1 body beside the 1.3.0 ones, graded by the body's form (U132). -->
+Modified by SuperEGM (gsVAM), 2026: the complete Step, the fence's private detail, the blocking question's failure scenario (1.2.1 §6.5); Q9 and Q11 named in their text (U79); questions 9 to 11 of a 1.3.1 body beside the 1.3.0 ones, graded by the body's form (U132, 1.3.1 design section 3.3). -->
 
 # Handoff Standard
 
@@ -100,7 +99,12 @@ which replace them for it; it has no Steps to grade.
     cited or testable, or a wrong item 1, is high.
 10. **Behaviours cover the Design range, Global constraints present (1.3.1).**
     The unit's behaviours cover the unit's Design range: every requirement of
-    the spec sections it cites is stated by a behaviour. A Design-range requirement that no behaviour covers is
+    the spec sections it cites that design section 3.1 counts as a behaviour is
+    stated by a behaviour. Not graded here: a behaviour the unit must preserve
+    (the existing tests guard it), a requirement of a unit that changes only
+    prose, moves code or is a pure refactor (prose is judged by reviewers, not
+    pinned), and the Design range of a `- none:` body, whose reason line stands
+    for it. A requirement outside these that no behaviour covers is
     high. The plan's `## Global constraints` lines appear verbatim, as under
     1.3.0; missing or altered is medium.
 11. **Proportion of the behaviours (1.3.1).** No behaviour line scripts the

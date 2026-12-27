@@ -4,7 +4,7 @@ description: Pragmatic Tech Lead persona verifying that a spec gives the impleme
 license: Apache-2.0
 ---
 
-<!-- Modified by SuperEGM (gsVAM), 2026: renamed to readiness; the output section is SuperEGM's findings line with high, medium and low; the plan-review remit (1.2.1 §6.5); the remit in the description and Role (U79); the plan remit reads behaviours in a 1.3.1 body and Steps in a 1.3.0 one (U132). -->
+<!-- Modified by SuperEGM (gsVAM), 2026: renamed to readiness; the output section is SuperEGM's findings line with high, medium and low; the plan-review remit (1.2.1 §6.5); the remit in the description and Role (U79); the plan remit reads behaviours in a 1.3.1 body and Steps in a 1.3.0 one (U132, 1.3.1 design section 3.3). -->
 
 # Core Mandates (Universal Goldfish Context)
 
