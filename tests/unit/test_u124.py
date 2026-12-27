@@ -165,3 +165,45 @@ def test_a_fix_may_not_touch_a_file_an_open_unit_owns(world, tmp_path, monkeypat
     located = naming(collected(world, w)[0], BILLING)
     assert located == ([] if reason is None else [f"src/app/billing.py | changed path outside Scope paths ({reason})"])
     assert prechecked == located
+
+
+def scope_and_fix(found):
+    """`<location> | <claim>` of every Scope and `fix:` finding."""
+    return [f"{location} | {claim}" for location, claim in found
+            if claim.startswith(("changed path outside Scope paths", "fix: "))]
+
+
+RED = f"pytest {FIX_TEST}::test_still_red -q — rounds half down"
+DECLARES_NOTHING = {
+    "the declared path is in Scope as planned; its command fails everywhere":
+        dict(fixes=[f"{BILLING}: {RED}"], base={BILLING: BUG}, head={BILLING: FIXED}, scope=SCOPE + ((BILLING, "modify"),)),
+    "the declared path is unchanged by the pull request; its command fails everywhere":
+        dict(fixes=[f"{BILLING}: {RED}"], base={BILLING: BUG}),
+    "the pull request creates the declared path src/app/new_mod.py":
+        dict(fixes=[f"src/app/new_mod.py: {RED}"], head={"src/app/new_mod.py": FIXED}),
+    "the pull request deletes the declared path src/app/old_mod.py":
+        dict(fixes=[f"src/app/old_mod.py: {RED}"], base={"src/app/old_mod.py": BUG}, head={"src/app/old_mod.py": None}),
+    "the pull request modifies src/app/billing.py and declares no fix":
+        dict(base={BILLING: BUG}, head={BILLING: FIXED}),
+    "a 1.3.0 body (Steps, the tdd-order item 1); the head modifies src/app/billing.py, declared with test_still_red":
+        dict(fixes=[f"{BILLING}: {RED}"], base={BILLING: BUG}, head={BILLING: FIXED}, body=body_130(FIX_TEST, (FIX_DOD,))),
+}
+
+
+@pytest.mark.parametrize("case, expected", [
+    ("the declared path is in Scope as planned; its command fails everywhere", []),
+    ("the declared path is unchanged by the pull request; its command fails everywhere", []),
+    ("the pull request creates the declared path src/app/new_mod.py",
+     ["src/app/new_mod.py | changed path outside Scope paths (created or deleted; a fix modifies an existing file)"]),
+    ("the pull request deletes the declared path src/app/old_mod.py",
+     ["src/app/old_mod.py | changed path outside Scope paths (created or deleted; a fix modifies an existing file)"]),
+    ("the pull request modifies src/app/billing.py and declares no fix", ["src/app/billing.py | changed path outside Scope paths"]),
+    ("a 1.3.0 body (Steps, the tdd-order item 1); the head modifies src/app/billing.py, declared with test_still_red",
+     ["src/app/billing.py | changed path outside Scope paths"]),
+])
+def test_a_fixes_line_that_declares_nothing(world, tmp_path, monkeypatch, case, expected):
+    # as Step 1; `located` holds every Scope and `fix:` finding of `superegm collect`
+    kw = dict(DECLARES_NOTHING[case])
+    w = fix_world(world, tmp_path, monkeypatch, kw.pop("fixes", ()), **kw)
+    located = scope_and_fix(collected(world, w)[0])
+    assert located == expected
