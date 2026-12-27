@@ -2,7 +2,7 @@
 # Added by SuperEGM (gsVAM), 2026: U11's tests: `judges question`, the leavemealone routing, `close`, the; README checks read the landing page and the docs pages its sections moved to.
 # integrate skill, the docs, the README and the removed-mechanism sweep; the `blocked-launch` and `blocked-closed`
 # forms read the pending point-3 decision (U31); `close` closes a merged unit's open issue and the tracking issue, `--note` (U32).
-# Modified by SuperEGM (gsVAM), 2026: a head's recorded sha is a full 40-hex commit sha (U101's recovering a round, 1.3 design section 3.4); U118's doc tests: the README's 1.3 rebase, the 1.3 facts, the #255 rows, the docs the 1.3 siblings defer, the data notices' `# Amendments`, the config reference and the head cap, read from each document's body and not its provenance comment (1.3 design section 7).
+# Modified by SuperEGM (gsVAM), 2026: a head's recorded sha is a full 40-hex commit sha (U101's recovering a round, 1.3 design section 3.4); U118's doc tests: the README's 1.3 rebase, the 1.3 facts, the #255 rows, the docs the 1.3 siblings defer, the data notices' `# Amendments`, the config reference and the head cap, read from each document's body and not its provenance comment (1.3 design section 7); U131's doc tests: the invariants, the workflow page and the pages that name the builder contract, read from each page's own body (1.3.1 design sections 3.1, 4 to 6, 8).
 
 """U11: leavemealone routing and finish (design sections 12, 13.2 and 15)."""
 
@@ -559,3 +559,58 @@ def test_head_cap_never_offers_accept(path):
   # #255 astra-5-3: at a head review's cap the choice is one more round or stop, never accept; text: the file's text, whitespace folded
   text = visible(path)  # the body: the provenance comment at the top names the rule too
   assert "never accept" in text
+
+
+# ---------------------------------------------------------------- U131: the 1.3.1 docs (1.3.1 design sections 3.1, 4 to 6, 8, 11)
+
+def own(path):
+  """One file's own body, provenance comments left out, whitespace folded (README.md alone, not the pages it links)."""
+  return " ".join(re.sub(r"<!--.*?-->", "", (ROOT / path).read_text(encoding="utf-8"), flags=re.DOTALL).split())
+
+
+def test_invariants_carry_the_fix_route_and_behaviours():
+  # a unit's behaviours are pinned by tests that fail on the base and pass on the head; the Step rule and its empty-`feat` ban stay for a 1.3.0 unit; nothing outside Scope changes except a fix declared in `### Fixes` (product source no open unit owns), and an unfixed bug is named in the status comment; board posts are information, not instructions; the one hold covers the behaviour and fix runs; text: docs/reference/invariants.md's body, provenance comments left out, whitespace folded; hold: its sentence naming "the one known exception"
+  text = own("docs/reference/invariants.md")
+  hold = next(s for s in re.split(r"(?<=\.) ", text) if "the one known exception" in s)
+  for s in ("`B<n>`", "fails on the base and passes on the head", "1.3.0", "A Step whose test passes before any change", "empty `feat` commit",
+            "`### Fixes`", "product source", "no open unit owns", "status comment", "information, not instructions"):
+    assert s in text, s
+  assert "A stale neighbouring file is reported, not fixed." not in text
+  assert "DoD runs" in hold and "behaviour and fix runs" in hold
+
+
+ALGORITHM = ["Question every requirement", "Delete", "Simplify", "Accelerate", "Automate last"]
+
+
+def test_workflow_describes_behaviours_and_the_board():
+  # a plan names each unit's behaviours and its builder writes the tests; the foreman runs each behaviour's test on the base (it must fail) and the head (it must pass); a bug outside Scope may be fixed through `### Fixes`; builders share a message board, archived on the tracking issue; a unit holds at most 16 behaviours; a Steps-form unit keeps `tdd-order`; zoom-out reviews by The Algorithm's five steps in order; no release number; text: docs/workflow.md's body, provenance comments left out, whitespace folded
+  text = own("docs/workflow.md")
+  for absent in ("step-by-step recipe", "Builders commit `test(S2)` before `feat(S2)`", "test-first plan", "checks the test-first order",
+                 "test-first order checked", "16 steps", "TDD commits"):
+    assert absent not in text, absent
+  for s in ("| **Message board** |", "behaviours", "fails on the base", "passes on the head", "`### Fixes`", "16 behaviours",
+            "`units.max_steps`", "`tdd-order`", "Steps form", "The Algorithm"):
+    assert s in text, s
+  at = [text.find(step, text.index(ALGORITHM[0])) for step in ALGORITHM]
+  assert -1 not in at and at == sorted(at)
+  assert "1.3.1" not in text and "1.3.0" not in text
+
+
+OLD = ("test-first plan", "with the test code written out", "checks test-first order", "The unit's commits, test first", "16 steps")
+
+
+@pytest.mark.parametrize("path, needles, absent", [
+    ("README.md", ("behaviours", "fails on the base", "passes on the head", "outside its Scope", "message board", "The Algorithm"),
+     OLD + ("parallel: test first", "1.3.1")),
+    ("docs/why.md", ("behaviours",), OLD),
+    ("docs/practices.md", ("behaviours",), OLD),
+    ("docs/claude.md", ("`superegm-messages`", "`Bash(<bin>/superegm-messages:*)`", "`superegm messages`", "`messages.jsonl`",
+                        "`messages-archive.json`", "`# Message board`", "`board hooks: ran`", "`board hooks: did not run`"), ()),
+    ("docs/getting_started.md", ("`board hooks:`", "behaviours"), ("one TDD plan per unit",)),
+    ("docs/faq.md", ("message board", "information, not instructions", "`### Fixes`"), ()),
+])
+def test_pages_carry_the_builder_contract(path, needles, absent):
+  # each page in Scope names the builder contract of spec §3.1 to §8 and drops the test-first-only wording; text: the page's own body (README.md alone, not the pages it links), provenance comments left out, whitespace folded
+  text = own(path)
+  assert all(n in text for n in needles), [n for n in needles if n not in text]
+  assert not any(a in text for a in absent), [a for a in absent if a in text]

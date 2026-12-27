@@ -1,4 +1,4 @@
-# Modified by SuperEGM (gsVAM), 2026: the probe's allow-list without the `git push` filter, dead once no bin gives no push entry (U108, 1.3 design section 3.7).
+# Modified by SuperEGM (gsVAM), 2026: the probe's allow-list without the `git push` filter, dead once no bin gives no push entry (U108, 1.3 design section 3.7); the probe's flags compared with its own settings file of the board's Stop hook (U126, 1.3.1 design section 6.3).
 """U60: the builder probe, `superegm doctor --probe` (spec 1.2.1 section 3.3)."""
 
 import json
@@ -99,7 +99,9 @@ def test_probe_uses_the_launch_flags(world, monkeypatch, tmp_path):
   tools = allowed_tools(config["builder"]["allowed_tools"], "superegm/probe", "", "gh")  # no bin: no push entry (U108)
   assert not any("push" in t for t in tools)
   mcp_file = Path(spawned[0]["cwd"]) / "probe-mcp.json"
-  env_words, claude_args = builder_flags(config, tools, [], mcp_file, (config["builder"]["model"], config["builder"]["effort"]))
+  settings = Path(spawned[0]["cwd"]) / "probe-settings.json"  # the probe's own board-hooks file (U126)
+  env_words, claude_args = builder_flags(config, tools, [], mcp_file, (config["builder"]["model"], config["builder"]["effort"]),
+                                         settings=settings)
   assert probe_argv[:2] == ["claude", "-p"]
   assert probe_argv[-5:] == ["--output-format", "stream-json", "--verbose", "--max-turns", "5"]
   assert probe_argv[3:-5] == claude_args and probe_env == env_words

@@ -1,6 +1,6 @@
 # The workflow
 
-<!-- Modified by SuperEGM (gsVAM), 2026: moved word for word out of README.md ("The workflow at a glance", "How a review works", "How a wave works", "The eight phases") when the README became a landing page; links rewritten for this folder. -->
+<!-- Modified by SuperEGM (gsVAM), 2026: moved word for word out of README.md ("The workflow at a glance", "How a review works", "How a wave works", "The eight phases") when the README became a landing page; links rewritten for this folder; U131's builder contract: behaviours, the base and head runs, the fix route, the message board and The Algorithm (1.3.1 design sections 3.1, 4 to 6, 8). -->
 
 [← SuperEGM](../README.md) · [All documentation](../README.md#documentation)
 
@@ -34,20 +34,22 @@ flowchart LR
 | **Goldfish** | Any fresh, isolated agent: a reviewer, a judge, a foreman, a builder. It starts with no memory of your conversation and sees only what it is handed, so it can judge what the elephant can no longer see. |
 | **Spec** | The design document for one piece of work, in `docs/specs/`: what to build, why, how it should behave, and a final `## Units` list cutting it into buildable pieces. Once approved it is frozen by its sha256 hash. |
 | **Handoff** | One approved spec on its way to being built: everything from its approval to its last merged unit, with its own record in the store. |
-| **Unit** | One buildable piece of the spec, small enough for one builder in one sitting: by default at most 10 files and 16 steps. |
-| **Plan** | A unit's step-by-step recipe, written test-first: for each step, the failing test, then the code that makes it pass. It also names the unit's interfaces, the files it may touch, its risk, its tier and what it waits on. |
+| **Unit** | One buildable piece of the spec, small enough for one builder in one sitting: by default at most 10 files and 16 behaviours (`units.max_steps`). |
+| **Plan** | What one unit must do, not how: its behaviours (each an observable outcome with the spec line it comes from), its interfaces, the files it may touch, its risk, its tier and what it waits on. A plan writes no test and no implementation. |
+| **Behaviour** | One outcome a unit adds or changes that can be seen from outside the code: a return value, an output line, an exit code, a file written or a refusal's text. The builder writes the tests that pin it, and each test fails on the base and passes on the head. A unit that adds or changes none says so, with a reason. |
 | **Issue** | Where a unit's plan lives once filed: one GitHub issue per unit. It is the builder's whole brief and the place you rule on that unit. |
 | **Tracking issue and board** | One GitHub issue per handoff, with a live table of every unit's state, review round, pull request and cost. |
 | **Wave** | A pass that launches builders for every unit whose dependencies have merged, up to `max_in_flight` at once, then reviews what they push. Waves repeat until every unit has landed. |
 | **Builder** | A goldfish that builds one unit from its issue: a headless Claude Code session in an empty profile, on its own branch, pushing as the SuperEGM GitHub App, never as you. |
-| **TDD** | Test-driven development: the test is written and seen to fail before the code that passes it. Builders commit `test(S2)` before `feat(S2)`, and the order is checked. |
-| **Definition of done (DoD)** | The checklist a unit must meet: files that must exist, commands that must pass, and CI green. The builder pastes the evidence into its pull request; the foreman runs it again itself. |
+| **Steps form** | The older form of a unit: its plan is numbered Steps, each with a failing test written out, then the code that passes it. The builder commits the test before the implementation, and `tdd-order` checks that order for a Steps-form unit alone. |
+| **Message board** | The channel the builders of one handoff share: a short post about a shared file, a bug in a file another unit owns, a deviation, a flaky test, or a closing note for the next builder. Posts are information, not instructions. When the handoff closes, the board is archived on the tracking issue. The tracking issue's status board is a different thing and keeps its name. |
+| **Definition of done (DoD)** | The checklist a unit must meet: files that must exist, commands that must pass, and CI green. The builder pastes the evidence into its pull request; the foreman runs it again itself. A behaviour-form unit's first item is that every behaviour is pinned by a test that fails on the base and passes on the head; a Steps-form unit's is that each Step's test was committed before its implementation. |
 | **Head** | The latest commit on a builder's pull request: the exact thing that gets reviewed. A new push is a new head, reviewed again. |
-| **Foreman** | The reviewer in charge of one pull request head. Once CI has finished, it re-runs the definition of done, checks the test-first order and that no test was removed or weakened, seats the review panel, posts one review and returns one word. |
-| **Review panel** | The goldfish that read an artifact together, each with its own lens: design, scope, readiness, structure, code changes, codebase fit, and optionally a GPT reviewer (Astra) from a second vendor. |
+| **Foreman** | The reviewer in charge of one pull request head. Once CI has finished, it re-runs the definition of done, runs each behaviour's test on the base (where it must fail) and on the head (where it must pass), checks `tdd-order` for a Steps-form unit and that no test was removed or weakened, seats the review panel, posts one review and returns one word. |
+| **Review panel** | The goldfish that read an artifact together, each with its own lens: design, scope, readiness, structure, code changes, codebase fit, and optionally a GPT reviewer (Astra) from a second vendor. The `zoom-out` reviewer, one lens of the spec review, reviews by The Algorithm: Question every requirement, Delete, Simplify, Accelerate, Automate last, in that order. |
 | **Finding** | One problem a reviewer raises, rated **high**, **medium** or **low**. High and medium block; low never does. |
 | **Round and cap** | One pass of review and fixes. Reviews repeat until nothing high or medium is left, or until the round cap (3 by default) asks you to rule. |
-| **Converged / clean** | Nothing high or medium left standing. A clean pull request head also has CI green, its definition of done met and its test order checked. |
+| **Converged / clean** | Nothing high or medium left standing. A clean pull request head also has CI green, its definition of done met and its behaviours pinned. |
 | **Contest** | A builder disagreeing with a finding, with its reason. Contests go to the judges first. |
 | **Judges** | A panel of isolated goldfish, on more than one model, that rules on one question at a time; a panel that does not agree waits for you. |
 | **Ruling** | Your decision, as a `**Ruling:**` comment on the issue or an answer in the inbox: uphold or overrule a finding, one more round, stop, proceed. |
@@ -66,15 +68,15 @@ flowchart LR
 
 **3. Review the spec: goldfish panel, `/superegm:review-spec`.** Reviewers who have never seen your conversation read the spec, each through its own lens, and raise findings. The elephant fixes them and marks each one; a new round reads the fixed spec. *Gate:* nothing high or medium left, or your ruling at the cap. You approve, the spec is frozen at its sha256, and you push the approval commit: no builder starts until the base branch carries exactly those bytes.
 
-**4. Plan: `/superegm:plan`.** The approved spec is cut into units, each with its test-first plan, its scope, its definition of done, its tier and what it is blocked by. The helper checks the dependency graph and refuses a unit that is too big. *Out:* one plan per unit, in the store.
+**4. Plan: `/superegm:plan`.** The approved spec is cut into units, each with its behaviours, its scope, its definition of done, its tier and what it is blocked by. The helper checks the dependency graph and refuses a unit that is too big. *Out:* one plan per unit, in the store.
 
 **5. Review the plan: goldfish panel, `/superegm:review-plan`.** Each unit's plan is reviewed against the spec before anything is filed, so a builder never receives a brief the design does not support. *Gate:* every unit converged or ruled.
 
 **6. File: `/superegm:file`.** A dry run shows you every issue it is about to create; on your yes it files one GitHub issue per unit, links them with blocked-by, and opens the tracking issue with its board. *Out:* the plan, readable by anyone on GitHub.
 
-**7. Wave, building: builders, `/superegm:wave`.** For every unit whose blockers have merged, a builder starts in its own worktree and branch. It works its plan step by step, test first, checks its own work before it pushes, and opens a draft pull request with the evidence for each definition-of-done item. If it is blocked, it says why on the issue and stops instead of guessing.
+**7. Wave, building: builders, `/superegm:wave`.** For every unit whose blockers have merged, a builder starts in its own worktree and branch. It chooses its own tests and structure, writes a test for each behaviour in the plan that fails on the base and passes on the head, in whatever order it works, reads and writes the message board, checks its own work before it pushes, and opens a draft pull request with a map from each behaviour to its test and the evidence for each definition-of-done item. A bug it finds in a file outside its scope it may fix through `### Fixes` in the pull request body, under the rules in [How a wave works](#how-a-wave-works). If it is blocked, it says why on the issue and stops instead of guessing.
 
-**8. Wave, reviewing: the foreman.** When CI has finished on a head, a foreman reviews it: it re-runs the definition of done, checks the test order and the test delta, and seats the review panel. It posts one review on the pull request and returns one word. **Clean:** the unit waits for your merge. **Revise:** the builder gets the review and fixes it in a new round. **Contested:** the judges rule first, then you if they split. **Cap reached:** you choose one more round or stop.
+**8. Wave, reviewing: the foreman.** When CI has finished on a head, a foreman reviews it: it re-runs the definition of done, runs each behaviour's test on the base and on the head, checks the `### Fixes` declarations and the test delta (and `tdd-order` for a Steps-form unit), and seats the review panel. It posts one review on the pull request and returns one word. **Clean:** the unit waits for your merge. **Revise:** the builder gets the review and fixes it in a new round. **Contested:** the judges rule first, then you if they split. **Cap reached:** you choose one more round or stop.
 
 **9. Merge: you.** The inbox brings you every clean pull request. You read it and merge it, or say yes in the inbox. Each merge unblocks the units that were waiting on it, and the next wave launches them.
 
@@ -122,7 +124,7 @@ Every key lives in `.superegm/config.json`; `superegm init` writes it with the d
 | `review.rounds` | `3` |
 | `units.max_body_kb` | `25` |
 | `units.max_files` | `10` |
-| `units.max_steps` | `16` |
+| `units.max_steps` | `16` (the most behaviours one unit holds; the most Steps of a Steps-form unit) |
 | `driver.chain` | `false` |
 | `reviewers.<kind>` | the built-in panels; name a `.superegm/reviewers/` id here to seat it |
 | `builder.precheck_attempts` | `3` |
@@ -165,7 +167,7 @@ sequenceDiagram
   participant G as GitHub
   Note over O: the wave loop runs in the owner's session
   O->>B: launch a builder, its issue body as the brief
-  B->>G: TDD commits on its own branch, a draft pull request as the builder identity
+  B->>G: commits on its own branch, a draft pull request as the builder identity
   G->>CI: pull_request
   CI-->>F: CI concluded, the head is ready
   F->>G: reviews the head, posts the review comment
@@ -182,9 +184,11 @@ sequenceDiagram
   end
 ```
 
-Clean means CI green, every definition-of-done item met, no unsettled high or medium finding, test-first order checked and no unruled deviation. The foreman never merges, never approves and never launches a session; `launch` refuses the first wave until the base branch carries the protection from the by-hand steps.
+Clean means CI green, every definition-of-done item met, every behaviour pinned, no unsettled high or medium finding, `tdd-order` checked for a Steps-form unit and no unruled deviation. The foreman never merges, never approves and never launches a session; `launch` refuses the first wave until the base branch carries the protection from the by-hand steps.
 
-The foreman re-runs every DoD `Run` item on the head itself rather than trusting the pasted output, and checks the test delta: a test removed or weakened is a high finding only the owner can allow. A builder runs on its unit's tier (`builder.tiers` for a difficult or an easy unit, `builder.model` and `builder.effort` for a doable one), loads the plugins of `config.builder.plugins` and the servers of `config.builder.mcp` alone, and records them in `launches/<unit>_r<n>_plugins.json`. The review goldfish run on `reviewers.model` at `reviewers.effort` (`opus` / `xhigh` by default; `SUPEREGM_GOLDFISH_MODEL` and `SUPEREGM_GOLDFISH_EFFORT` override them for a session), each judge on its `judges.members` model and effort, and the foreman's Astra lane at `astra.heads_effort` (`high`); `doctor` prints one `model:` line per role. A running builder with no newer commit of its own for `builder.stall_minutes` is reported stalled, comments or not. The tracking issue carries a live board between `<!-- superegm:board -->` and `<!-- /superegm:board -->`, and `close` closes the tracking issue when the handoff ends with every unit landed.
+The foreman re-runs every DoD `Run` item on the head itself rather than trusting the pasted output. It also runs the command the pull request body's `### Behaviours` map gives for each behaviour, on the base (a test that passes there pins nothing new) and on the head (it must pass); a behaviour with no test, or one whose test already held, is a high finding settled like a failed DoD item. A builder that finds a bug outside its scope may declare a fix in `### Fixes`, with a test that fails when only that file is restored to its merge-base content; the route reaches ordinary product source that no open unit owns, needs a unit with a `Run` item and a test file in its scope, and is closed to a Steps-form unit. Where it is closed, the bug goes on the message board and into the builder's status comment. The foreman checks the test delta: a test removed or weakened is a high finding only the owner can allow. For a behaviour-form unit, the test files its Scope names as files are exempt from that check, so a planned re-pin or removal is declared by putting the file in Scope, where plan review sees it; a changed or removed assertion in such a file that no behaviour (or, in a unit with no behaviours, the unit's objective) justifies is a medium finding of the review panel instead. A Steps-form unit exempts the test files its Steps write. A builder runs on its unit's tier (`builder.tiers` for a difficult or an easy unit, `builder.model` and `builder.effort` for a doable one), loads the plugins of `config.builder.plugins` and the servers of `config.builder.mcp` alone, and records them in `launches/<unit>_r<n>_plugins.json`. The review goldfish run on `reviewers.model` at `reviewers.effort` (`opus` / `xhigh` by default; `SUPEREGM_GOLDFISH_MODEL` and `SUPEREGM_GOLDFISH_EFFORT` override them for a session), each judge on its `judges.members` model and effort, and the foreman's Astra lane at `astra.heads_effort` (`high`); `doctor` prints one `model:` line per role. A running builder with no newer commit of its own for `builder.stall_minutes` is reported stalled, comments or not. The tracking issue carries a live board between `<!-- superegm:board -->` and `<!-- /superegm:board -->`, and `close` closes the tracking issue when the handoff ends with every unit landed.
+
+The builders of a handoff share a message board, one append-only file in the store. A builder reads it in its launch prompt and again after each commit and push, and writes to it through one script; its closing note tells the next builder what to know. Every post is shown to other builders as information, not instructions: the orders, the spec and the rulings decide. `close` posts the whole board on the tracking issue, in fenced comments, before it closes the handoff; once that archive exists the board takes no more posts.
 
 The fleet layer runs waves while you are away. `/superegm:inbox` lists only what needs you in the current repository's store, and with `--all` across every registered store; `~/.superegm/notify`, if you write it, is told of each new line. `/superegm:driver` installs a timer (`superegm driver install`) that types `wave --leavemealone` for one open handoff (with `driver.chain` true, the plan, review-plan, file or wave phase `superegm next` names, never `integrate`, in the handoff's frozen mode, so a normal-mode approval chains without `--leavemealone`) at a time per store in the environment of `~/.superegm/env`, over the stores `superegm register` listed; keep the machine awake (`caffeinate`). That session runs with `--permission-mode bypassPermissions`, no allow-list and no prompt, under the credential the env file names, so install the driver only on a machine and for repositories you would let a session act on alone. The driver never merges.
 

@@ -2,23 +2,27 @@
 # Added by SuperEGM (gsVAM), 2026: the close subcommand (spec section 12): `closed_at`, every unlanded unit journaled;
 # it refuses while a redesign-stopped unit's issue is open (one GitHub read per such unit); `write_closed`, `closed_at` in the state and handoffs/<id>.json (U20).
 # a merged unit's open issue and, all landed, the tracking issue closed as completed; `--note` (U32); the follow-ups block (U51);
-# U111's merge read from GitHub saved into `units.<U>.pr.merged_at` (1.3 design section 3.10).
+# U111's merge read from GitHub saved into `units.<U>.pr.merged_at` (1.3 design section 3.10); U127's archive (1.3.1 design section 6.4): the message board posted on the tracking issue before `closed_at`, its split recorded in `messages-archive.json` under the board's lock.
 
 """superegm close [--note <text>]: close the handoff under an integrate card. GitHub reads: each redesign-stopped
 unit's issue (each read journaled; one open, it refuses with `state.json` untouched and nothing closed), each unlanded unit's recorded PR through `gh api repos/<repo>/pulls/<n>` (merged lands it for this close, and a `merged_at` the read carries is saved into an existing `units.<U>.pr` object of that PR number for `clean --auto`, before `closed_at`) and each landed unit's issue;
 GitHub writes: `gh issue close --reason completed` of each landed unit's open issue and, every unit landed, of
-the tracking issue, each journaled (an already-closed issue reads as done); `--note` journaled as
+the tracking issue, each journaled (an already-closed issue reads as done); the handoff's message board as comments on the tracking
+issue, whether or not it is closed (`archive`, spec section 6.4); `--note` journaled as
 `close: note <text>`; then `closed_at` written last, once, in its `state.json` and its `handoffs/<id>.json`
 (`write_closed`, spec section 7; a legacy handoff's file is written the first time)."""
 
 import json
+import os
 from pathlib import Path
 
 import superegm as core
+from superegm import messages, review
 
-WRITES = frozenset({"state", "handoffs"})  # the store kinds this subcommand writes
+WRITES = frozenset({"state", "handoffs", "messages_archive"})  # the store kinds this subcommand writes
 CONFIG_DEFAULTS, INIT_STEP, DOCTOR_CHECKS = {}, "", None  # no config key, init line or doctor line of its own (U32)
 SKILLS = frozenset({"integrate"})  # the skills whose card this subcommand accepts
+AT_SHOWN = 40  # characters of a post's timestamp the archive shows: a second's fraction to the nanosecond and a zone fit
 
 
 def register(subparsers):
@@ -70,6 +74,7 @@ def run(args):
     elif record.get("number"):
       close_issue(st, repo, uid, record["number"])
   tracking = (state.get("tracking") or {}).get("number")
+  archive(st, state, repo, tracking)
   if tracking and not unlanded:
     close_issue(st, repo, "tracking", tracking)
   if args.note:
@@ -85,6 +90,66 @@ def run(args):
   if rows:
     print("\n".join(["Follow-ups:", *(f"- {row}" for row in rows)]))
   return 0
+
+
+def archive(store: core.Store, state: dict, repo: str, tracking) -> None:
+  """The handoff's message board posted on the tracking issue (spec section 6.4), before `closed_at`. Under the board's lock
+  the valid posts are read and the parts recorded in `messages-archive.json` (none for an empty board), so no post lands
+  between the read and the record and `messages post` refuses from then on; the recorded parts are then posted."""
+  from superegm.apply import body_file  # at call time: that module's import chain reaches this one
+  hid = state["handoff_id"]
+  path = core.handoff_store(store, hid).path("messages_archive")
+  with messages.locked(store, hid):  # `valid_posts` takes no lock; nothing called inside takes it again
+    if not path.exists():
+      posts = messages.valid_posts(store, hid)
+      core.atomic_write(path, {"handoff": hid, "posts": len(posts), "parts": split(posts)})
+  try:
+    parts = json.loads(core.read_text(path))["parts"]
+    assert isinstance(parts, list) and all(isinstance(part, str) and part for part in parts)
+  except (ValueError, KeyError, TypeError, AssertionError) as error:
+    raise core.HandoffError(f"close: {path}: the archive records no list of parts") from error
+  if not parts:
+    return
+  if not tracking:  # the archive stays recorded; a rerun posts it once `apply` has filed the tracking issue
+    raise core.HandoffError(f"close: the board of {hid} holds posts and the handoff has no tracking issue to post them on")
+  me = core.gh_retry(["api", "user", "-q", ".login"]).strip().lower()  # the account `close` posts as
+  have = {(comment.get("body") or "").split("\n", 1)[0].rstrip("\r") for comment in core.gh_pages(f"repos/{repo}/issues/{tracking}/comments")
+          if ((comment.get("user") or {}).get("login") or "").lower() == me}
+  for k, part in enumerate(parts, 1):
+    if part.split("\n", 1)[0] in have:  # another account's comment with the marker suppresses nothing
+      continue
+    name = body_file(part, store.root)
+    try:
+      core.gh(["issue", "comment", str(tracking), "-R", repo, "--body-file", name])
+    finally:
+      os.unlink(name)
+    core.journal(store, f"close: board part {k}/{len(parts)} posted on #{tracking}")
+
+
+def split(posts: list) -> list:
+  """`posts` as the comments of the archive, oldest first, each post whole and none over `review.COMMENT_LIMIT` bytes: each
+  holds `<!-- superegm:messages-archive <k>/<m> -->`, `**Message board** (<n> posts, part <k> of <m>)` (<n> the whole
+  board's, the same in every part) and its posts in one fence (no post holds three backticks), a post as
+  `[<at> <unit> r<round>[ closing]] <first line>` with its later lines indented four spaces; `[]` for no post."""
+  def head(k, m):
+    return [f"<!-- superegm:messages-archive {k}/{m} -->", f"**Message board** ({len(posts)} posts, part {k} of {m})", "```"]
+
+  def size(rows):
+    return len("\n".join(rows).encode("utf-8")) + 1  # a row's own newline
+
+  budget = review.COMMENT_LIMIT - size(head(9999, 9999) + ["```"])  # a part's header and fence, its numbers at their widest
+  groups, used = [], 0
+  for post in posts:
+    first, *rest = post["text"].split("\n")
+    tag = " closing" if post["closing"] else ""
+    at = post["at"][:AT_SHOWN]  # a valid timestamp may carry a fraction of any length, which could pass a part's limit alone
+    rows = [f"[{at} {post['unit']} r{post['round']}{tag}] {first}"] + [f"    {line}" for line in rest]
+    if not groups or used + size(rows) > budget:
+      groups.append([])
+      used = 0
+    groups[-1] += rows
+    used += size(rows)
+  return ["\n".join(head(k, len(groups)) + rows + ["```"]) for k, rows in enumerate(groups, 1)]
 
 
 def save_merge(store: core.Store, uid: str, number: int, merged_at: str) -> None:
