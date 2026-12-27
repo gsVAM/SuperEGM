@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U10's tests of the foreman's helper subcommands.
-# Modified by SuperEGM (gsVAM), 2026: collect reads rulings through `ruling_of` and the record (U22).; the forge check drops an outer run's `GIT_CONFIG_` pairs (1.2.1 wave fix); the cap tests set the review's stored `cap` in place of the `review.CAP` monkeypatch (U36); the Astra brief's sections pin includes `Amendments` (U97); the `prepared:` line's full head and `collected:` pinned by its first line (U101's recovering a round, 1.3 design section 3.4); the recorded `test_delta` entries carry their settlement key (U102, 1.3 design section 3.5); the seed config carries each kind's fixed panel (U109, 1.3 design section 3.10).
+# Modified by SuperEGM (gsVAM), 2026: collect reads rulings through `ruling_of` and the record (U22).; the forge check drops an outer run's `GIT_CONFIG_` pairs (1.2.1 wave fix); the cap tests set the review's stored `cap` in place of the `review.CAP` monkeypatch (U36); the Astra brief's sections pin includes `Amendments` (U97); the `prepared:` line's full head and `collected:` pinned by its first line (U101's recovering a round, 1.3 design section 3.4); the recorded `test_delta` entries carry their settlement key (U102, 1.3 design section 3.5); the seed config carries each kind's fixed panel (U109, 1.3 design section 3.10); U129's prose tests of the foreman's brief and `change-review` (1.3.1 design sections 4.4 and 7.2).
 
 """U10: foreman dispatch, prepare, collect, tdd-order, review post. This file replaces U03's nine moved
 prepare/collect tests (they pin `--round`, `--run-folder`, `--verdict`, `head-moved`, `launched` and `--remove`:
@@ -1280,3 +1280,46 @@ def test_a_directory_scope_path_covers_the_files_under_it(tmp_path):
   changed = ["libs/c/corpus/a.json", "libs/c/corpus/sub/b.json", "libs/c/corpus.json", "libs/c/corpusx/c.json", "src/x.py"]
   lines, _ = foreman_findings(1, "ci green", "", ["libs/c/corpus", "src/x.py"], tmp_path, changed, "", [], "builder-bot", None, None)
   assert [l.split(" | ")[2] for l in lines] == ["libs/c/corpus.json", "libs/c/corpusx/c.json"]
+
+
+def test_foreman_brief_reads_the_body_by_its_form():
+  # spec §7.2, §4.4, §3.2: collect's findings gain `behaviour:` and `fix:`, settled like a DoD finding; the Standard exempts a declared fix in a body
+  # whose `## Behaviours` holds a `- B<n>:` or `- none:` line; `tdd-order` is named for a body with Steps alone; brief: foreman_brief.md, whitespace
+  # folded; standard: its `- Standard:` bullet
+  raw = (ROOT / "skills/wave/references/foreman_brief.md").read_text(encoding="utf-8")
+  brief = " ".join(raw.split())
+  standard = " ".join(raw.split("- Standard:")[1].split("\n\n")[0].split())
+  for needle in ("`behaviour:`", "`fix:`", "settled like a DoD finding"):
+    assert needle in brief, needle
+  for needle in ("`### Fixes`", "a `- B<n>:` or `- none:` line", "not product source", "never against a Step's wording"):
+    assert needle in standard, needle
+  assert all("Steps" in s or "1.3.0" in s for s in brief.split(". ") if "tdd-order" in s)
+
+
+def test_change_review_reads_the_behaviours_map():
+  # spec §4.4: in a body with behaviours, step 5 also reads the `### Behaviours` map and judges each mapped test against its behaviour; the 1.3 check
+  # stays; step5: agents/change-review.md from its step 5 to its step 6, whitespace folded
+  text = " ".join((ROOT / "agents/change-review.md").read_text(encoding="utf-8").split())
+  step5 = text.split("5. **Check behaviour against tests**")[1].split("6. **Check the design range**")[0]
+  assert "with no test in the diff that exercises it is a finding" in step5
+  for needle in ("`### Behaviours`", "would pass for a wrong implementation", "asserts less than the behaviour states",
+                 "runs more than the tests pinning its behaviour", "matches none of the tests pinning its behaviour", "the unit's objective", "`none` reason"):
+    assert needle in step5, needle
+  # a 1.3.0 body is read as in 1.3 (§3.2): every 1.3.1 sentence names the form it applies to, and the form paragraph says what a 1.3.0 body gets
+  assert all("body with behaviours" in s for s in step5.split(". ") if "`none` reason" in s or "`### Behaviours`" in s)
+
+
+def test_change_review_exempts_a_declared_fix_and_names_prepares_files():
+  # spec §4.4: step 4 and the out-of-Scope vector exempt a `### Fixes` path unless it is not product source, and a fix whose test misses its bug or that adds a feature is a medium;
+  # the 1.3.1 changes are read behind §3.2's form test; the file names are prepare's in both forms; text: agents/change-review.md; step4: its step 4 to its step 5; vector: its **Out-of-scope change** line
+  text = " ".join((ROOT / "agents/change-review.md").read_text(encoding="utf-8").split())
+  step4 = text.split("4. **Check the scope**")[1].split("5. **Check behaviour against tests**")[0]
+  vector = text.split("* **Out-of-scope change**")[1].split("* **")[0]
+  assert "`### Fixes`" in step4 and "not product source" in step4 and "`### Fixes`" in vector
+  assert "adds a feature rather than repairing behaviour" in text and "does not check the bug it names" in text
+  assert "a `- B<n>:` or `- none:` line" in text  # §3.2's form test
+  for name in ("`r<n>/diff`", "`r<n>/ci.json`", "`r<n>/pr_body.md`"):
+    assert name in text, name
+  assert "pr_<n>_r<r>.diff" not in text and "ci_<n>_r<r>.json" not in text
+  # a 1.3.0 body keeps the 1.3 text (§3.2, §5): the vector exempts a declared path only in a body with behaviours, and the form paragraph says a 1.3.0 body's `### Fixes` is ignored
+  assert "body with behaviours" in vector and "`### Fixes` section is ignored" in text

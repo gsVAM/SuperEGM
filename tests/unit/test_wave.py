@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: U10b's tests of the driver: report, decision open|rule, the wave skill body; the by-hand ruling read through `ruling_of` (U22); the foreman-verifies prose and the owner-only decision's allowed form (U25); the head's fifth decision point and the accept below the cap's skill texts (U35); the watchdog's stalled line, carve-out and skill lines (U31); the stalled-line rows set their 30 minutes explicitly (U100, 1.3 design section 3.3).
+# Added by SuperEGM (gsVAM), 2026: U10b's tests of the driver: report, decision open|rule, the wave skill body; the by-hand ruling read through `ruling_of` (U22); the foreman-verifies prose and the owner-only decision's allowed form (U25); the head's fifth decision point and the accept below the cap's skill texts (U35); the watchdog's stalled line, carve-out and skill lines (U31); the stalled-line rows set their 30 minutes explicitly (U100, 1.3 design section 3.3); U129's rulings prose test of the behaviour and fix findings (1.3.1 design section 7.2).
 # Modified by SuperEGM (gsVAM), 2026: U99's `GhError` re-pins, now exit 1 and the `gh:` line (1.3 design section 3.2); U103's re-pin of the by-hand ruling test, a comment edited before its record refused (1.3 design section 3.7).
 
 """U10b: the pure functions the wave skill cites, `report`, `decision open|rule` and the skill body.
@@ -1652,3 +1652,11 @@ def test_the_wave_skill_records_a_stalled_launch(needle, paths):
   for path in paths:
     assert needle in path.read_text(encoding="utf-8"), (path.name, needle)
   assert len(SKILL.read_bytes()) < 15_000   # the owner's ruling: the body stays under 15,000 bytes
+
+
+def test_rulings_name_the_behaviour_and_fix_findings():
+  # spec §7.2, §4.2: rulings.md names the `behaviour:` and `fix:` findings beside the DoD findings, their `<fid> allowed` the owner's alone, and
+  # `tdd-order` rulings for a body with Steps alone; text: rulings.md, whitespace folded
+  text = " ".join(RULINGS.read_text(encoding="utf-8").split())
+  assert "`behaviour:`" in text and "`fix:`" in text
+  assert all("Steps" in s or "1.3.0" in s for s in text.split(". ") if "tdd-order" in s)
