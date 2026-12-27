@@ -7,7 +7,7 @@ disable-model-invocation: true
 description: Reviews a handoff plan against its design through the judge panel before any issue is filed.
 ---
 
-<!-- Modified by SuperEGM (gsVAM), 2026: the body: plan review over the helper's review-plan and review subcommands (U06); `[--handoff <id>]`, `filed_elsewhere` and the handoff's directory (U20); the accept below the cap's one question per round (U35); the `width:` line, the plan header, the chain check and the split check (U29); the readiness plan remit (1.2.1 §6.5); the driven wait and the typed run on a wait record, the frozen mode (U45); proceed offered at the cap and on a stall (U58); the answered chain record taken as the owner's (U70); the repository-reviewer dispatch (U77); Step 4 offers the respec beside the void (U91). -->
+<!-- Modified by SuperEGM (gsVAM), 2026: the body: plan review over the helper's review-plan and review subcommands (U06); `[--handoff <id>]`, `filed_elsewhere` and the handoff's directory (U20); the accept below the cap's one question per round (U35); the `width:` line, the plan header, the chain check and the split check (U29); the readiness plan remit (1.2.1 §6.5); the driven wait and the typed run on a wait record, the frozen mode (U45); proceed offered at the cap and on a stall (U58); the answered chain record taken as the owner's (U70); the repository-reviewer dispatch (U77); Step 4 offers the respec beside the void (U91); proportion by form (U132). -->
 
 # Plan review (phase 3)
 
@@ -136,7 +136,7 @@ A repository reviewer or an overridden built-in (spec section 3.6) is dispatched
    or older than the bodies, run `python3 '<HELPER>' scan --plan '<plan>'` first. It answers question 11, the per-unit split check and the tier check,
    under the same remit as `readiness` (a fence naming unnecessary private or harness detail is a
    `medium` finding); its findings are `medium` at most and name the Step and the bytes they would remove, the
-   split, or the tier's reason. The helper enforces neither check.
+   split, or the tier's reason. The helper enforces neither check. Of a 1.3.1 body it asks them of its behaviours (`proportion.md`).
 4. One `set` dispatch through `superegm:readiness` with the set text and the standard;
    questions 1 to 4 and 8 are its lens (coverage of the spec's `## Units`, contradictions,
    blockers, shared-file order, interfaces; a row the section's `Landed:` line names counts as covered).
