@@ -226,15 +226,19 @@ OTHER_TEST = "tests/unit/test_other.py"
 
 @pytest.mark.parametrize("command, expected", [
     (f"pytest {FIX_TEST}::test_rounding -q", []),
-    (f"pytest {OTHER_TEST}::test_rounding -q",
-     [f"src/app/billing.py | fix: src/app/billing.py command refused (…): pytest {OTHER_TEST}::test_rounding -q"]),
+    (f"pytest {OTHER_TEST}::test_rounding -q", []),
+    ("pytest tests/unit -k test_rounding -q", []),
+    (f"pytest {FIX_TEST}::test_rounding -q | tee out.txt",
+     [f"src/app/billing.py | fix: src/app/billing.py command refused (…): pytest {FIX_TEST}::test_rounding -q ¦ tee out.txt"]),
 ])
-def test_a_fix_command_runs_a_test_file_the_units_scope_names(world, tmp_path, monkeypatch, command, expected):
-    # §5: the fix's test lives in a test file inside the unit's Scope; the base holds tests/unit/test_other.py, outside
-    # Scope and unchanged, whose test_rounding fails with billing.py restored and passes on the head
+def test_a_fix_command_is_admitted_by_check_command_alone(world, tmp_path, monkeypatch, command, expected):
+    # §5 (the owner's note on astra-2-1 and astra-2-2): with a DoD `Run` item and a test file in Scope the route opens,
+    # and each command is admitted by §4.2 step 2's `check_command` alone, never by a token naming a Scope test path
+    # (whether the test lives in Scope is the reviewers', §4.4); the base holds tests/unit/test_other.py, outside Scope
+    # and unchanged, whose test_rounding fails with billing.py restored and passes on the head
     w = fix_world(world, tmp_path, monkeypatch, [f"{BILLING}: {command} — rounds half down"],
                   base={BILLING: BUG, OTHER_TEST: tests_text()}, head={BILLING: FIXED})
-    located = [re.sub(r"command refused \(.*\): ", "command refused (…): ", line) for line in scope_and_fix(collected(world, w)[0])]
+    located = [re.sub(r"command refused \(.*?\): ", "command refused (…): ", line) for line in scope_and_fix(collected(world, w)[0])]
     assert located == expected
 
 
@@ -401,3 +405,70 @@ def test_the_astra_head_brief_names_the_fixes_exemption_for_a_1_3_1_body(world, 
     brief_sections = re.findall(r"^# ([^\n]+)\n\n````\n", brief, re.M)
     assert ("### Fixes" in brief and "product source" in brief) is carried
     assert brief_sections == ["Unit body", "Spec range", "Diff", "CI", "PR body", "Comments", "Amendments", "Prior round"]
+
+
+@pytest.mark.parametrize("fixes, expected", [
+    ([B.format("test_rounding"), B.format("test_still_red")],
+     ["fix: src/app/billing.py fails on the head (pytest tests/unit/test_fix.py::test_still_red -q)"]),
+    ([B.format("test_rounding")] * 5 + [B.format("test_still_red")],
+     ["fix: src/app/billing.py command refused (…): pytest tests/unit/test_fix.py::test_still_red -q"]),
+])
+def test_each_fixes_line_of_a_repeated_path_is_checked(world, tmp_path, monkeypatch, fixes, expected):
+    # astra-2-3: §5 puts each `### Fixes` command through the checks; a second line for the same path is checked as the
+    # first is, and counts toward the cap of 5 lines
+    w = fix_world(world, tmp_path, monkeypatch, fixes, base={BILLING: BUG}, head={BILLING: FIXED})
+    fix_claims = [claim for _, claim in collected(world, w)[0] if claim.startswith("fix: ")]
+    assert len(fix_claims) == len(expected)
+    assert all(re.fullmatch(re.escape(e).replace("…", ".*"), c) for c, e in zip(fix_claims, expected))
+
+
+PIPED = "src/a | b/setup.py"
+
+
+def test_an_overruled_masked_scope_finding_stays_widened_once_its_line_is_dropped(world, tmp_path, monkeypatch):
+    # astra-2-4: round 1 posted foreman-1-1 at the masked `src/a ¦ b/setup.py` (its declared fix excluded, not ordinary
+    # source); the owner overruled it; round 2's PR body drops the `### Fixes` line: the path stays widened, and its
+    # location is still masked, so collect records the round
+    claim = f"changed path outside Scope paths ({NOT_SOURCE})"
+    kw = ruling_kw("owner: foreman-1-1 finding overruled — needed")
+    w = fix_world(world, tmp_path, monkeypatch, (), base={PIPED: BUG}, head={PIPED: FIXED},
+                  before=round_1_posted(world, kw, "src/a ¦ b/setup.py", claim), rounds=[test_foreman.POSTED_R1], **kw)
+    round_2_claims = round_2_open_claims(world, w)
+    assert not any(c.startswith("changed path outside Scope paths") for c in round_2_claims)
+
+
+def test_a_restored_clone_the_deadline_cuts_is_the_timed_out_finding(world, tmp_path, monkeypatch):
+    # change-review-2-1: a restored clone or checkout the deadline cuts or leaves unstarted runs no restored command and is
+    # `fix: <path> timed out with the file restored (<command>)`, located at the path
+    from superegm import collect
+    monkeypatch.setattr(collect, "bounded_git", lambda args, cwd, deadline: False)
+    w = fix_world(world, tmp_path, monkeypatch, [B.format("test_rounding")], base={BILLING: BUG}, head={BILLING: FIXED})
+    found = [(location, claim) for location, claim in collected(world, w)[0] if claim.startswith("fix: ")]
+    assert found == [(BILLING, "fix: src/app/billing.py timed out with the file restored (pytest tests/unit/test_fix.py::test_rounding -q)")]
+    assert not (w.dir / "r1" / "fix" / "F1-restored.txt").exists()
+
+
+def git_in(repo, *args):
+    import subprocess
+    subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@example.invalid", "-c", "user.name=T", *args],
+                   check=True, capture_output=True)
+
+
+def test_bounded_git_stops_at_the_deadline(tmp_path):
+    # change-review-2-1: `bounded_git` starts nothing past the deadline, and kills a checkout a slow smudge filter holds
+    import time
+    from superegm import collect
+    assert collect.bounded_git(["init", "-q", str(tmp_path / "never")], tmp_path, time.time() - 1) is False
+    assert not (tmp_path / "never").exists()
+    repo = tmp_path / "repo"
+    git_in(tmp_path, "init", "-q", str(repo))
+    (repo / ".gitattributes").write_text("*.txt filter=slow\n", encoding="utf-8")
+    (repo / "a.txt").write_text("a\n", encoding="utf-8")
+    git_in(repo, "add", "-A")
+    git_in(repo, "commit", "-qm", "base")
+    git_in(repo, "config", "filter.slow.smudge", "sleep 30; cat")
+    (repo / "a.txt").unlink()
+    started = time.time()
+    assert collect.bounded_git(["checkout", "--", "a.txt"], repo, time.time() + 1) is False
+    assert time.time() - started < 15
+    assert collect.bounded_git(["--version"], repo, time.time() + 30) is True
