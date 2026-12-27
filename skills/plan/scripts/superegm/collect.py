@@ -1278,8 +1278,8 @@ def carry(lines: list, contested: list, last: dict, prior, contest_of: dict, rul
       contests.append({**f, "carried_from": prior})
       contested = contested + [bc[f["id"]]]
   same = {}  # each earlier finding matches at most once, in order: two alike keep their two ids
-  for f in prev:
-    if f["id"] not in bc and not f["claim"].startswith("contested "):
+  for f in prev:  # a `holds on the base` finding is the foreman's own though its round's contest names it (U123)
+    if (f["id"] not in bc or HOLDS_CLAIM_RE.match(f["claim"])) and not f["claim"].startswith("contested "):
       same.setdefault((f["location"], f["claim"]), []).append(f)
   for line in lines:
     _, _, location, _, claim = line.split(" | ", 4)
