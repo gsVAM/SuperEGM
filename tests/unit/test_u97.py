@@ -1,5 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U97's tests: the builder orders, the launch reason, duration_ms, the head's launch, the amendments and the Astra brief (spec section 6.5).
+# Modified by SuperEGM (gsVAM), 2026: the orders' wording test re-pinned to the deviation kinds that block and the `holds on the base` map line (U128, 1.3.1 design sections 7.1 and 4.2).
 
 """U97: spec section 6.5 conformance, the builder's launch and its measurement."""
 
@@ -20,9 +21,12 @@ STATUS = {"BLOCKED": "**Builder status:** BLOCKED\n\nstuck\n- (a) go\n- (b) stop
 
 
 def test_orders_and_brief_wording():
-  # the orders define deviation kinds by effect and keep Scope, test delta and TDD order under `other`
+  # re-pinned (spec §7.1, §4.2): a deviation is the normal way to say the plan or spec is wrong; `interface`, `dod`, `test` and `spec` block and `other`
+  # does not, and never waives a path or name check; a behaviour already true on the base is a map line, not a deviation
   for kind in ("interface", "dod", "spec", "test", "other"):
     assert f"`{kind}`" in ORDERS
+  assert "Better ideas are welcome" in ORDERS and "a deviation is the normal way to say" in ORDERS and "`other` does not" in ORDERS
+  assert "`B<n>: holds on the base — <evidence>`" in ORDERS
   assert "**Deviation (interface):** <Uxx> <name>:" in ORDERS and "one heading per comment" in ORDERS
   assert "as `scan` reads it" in ORDERS
   assert "never waives a check the helper makes on paths or names" in ORDERS and "r<n>/amendments.md" in BRIEF
