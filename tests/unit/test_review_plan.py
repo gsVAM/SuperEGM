@@ -397,7 +397,7 @@ def test_review_plan_dispatches_proportion_by_form():
 @pytest.mark.parametrize("path, needle", [
     (STANDARD, "a behaviour the unit must preserve"),                          # §3.1: not a behaviour, guarded by the existing tests
     (STANDARD, "a unit that changes only prose, moves code or is a pure refactor"),  # §3.1: writes `- none:`, prose is judged by reviewers
-    (STANDARD, "the Design range of a `- none:` body"),
+    (STANDARD, "a `- none:` body whose Design range adds or changes a behaviour is high"),  # review round 2: no blanket none
     (PROPORTION, "and the subsystems reason is unchanged"),                    # §3.3 changes only the count reason
 ])
 def test_1_3_1_questions_keep_what_section_3_1_excepts(path, needle):
