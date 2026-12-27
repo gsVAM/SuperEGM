@@ -1356,7 +1356,7 @@ def posted_findings(st, rid, rounds: list) -> dict:
     for fid, d in zip(deltas, e.get("test_delta") or []):
       out["delta"].setdefault(fid, []).append((e.get("posted_at") or "", d))
     for f in findings:
-      if f["claim"] == "changed path outside Scope paths":
+      if f["claim"].startswith("changed path outside Scope paths"):  # its reasoned forms too (1.3.1 design section 5)
         out["scope"][f["id"]] = f["location"]
       if f["claim"].startswith("tdd-order: "):
         out["tdd"][f["id"]] = f["claim"].removeprefix("tdd-order: ")
