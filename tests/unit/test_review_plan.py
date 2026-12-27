@@ -1,6 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0.
-# Modified by SuperEGM (gsVAM), 2026: the `width:` line and the plan header in `set-input`, the chain check and the split check prose (U29); the proportion split check reads the `units.*` limits and names its config input and evidence (U52).
-# Modified by SuperEGM (gsVAM), 2026: the pins of plan review by a body's form, 1.3.1 against 1.3.0 (U132).
+# Modified by SuperEGM (gsVAM), 2026: the `width:` line and the plan header in `set-input`, the chain check and the split check prose (U29); the proportion split check reads the `units.*` limits and names its config input and evidence (U52); the pins of plan review by a body's form, 1.3.1 against 1.3.0 (U132, 1.3.1 design section 3.3).
 """U06: plan review — the dispatch set, the set reviewer, fix-design, the skill file."""
 import argparse
 import hashlib
@@ -393,3 +392,14 @@ def test_review_plan_dispatches_proportion_by_form():
     step2 = SKILL.read_text(encoding="utf-8").split("## Step 2: dispatch", 1)[1].split("## Step 3", 1)[0]
     item3 = " ".join(step2.split("\n3. Per due unit, one `proportion`", 1)[1].split("\n4. One `set`", 1)[0].split())
     assert "1.3.1" in item3 and "behaviours" in item3
+
+
+@pytest.mark.parametrize("path, needle", [
+    (STANDARD, "a behaviour the unit must preserve"),                          # §3.1: not a behaviour, guarded by the existing tests
+    (STANDARD, "a unit that changes only prose, moves code or is a pure refactor"),  # §3.1: writes `- none:`, prose is judged by reviewers
+    (STANDARD, "the Design range of a `- none:` body"),
+    (PROPORTION, "and the subsystems reason is unchanged"),                    # §3.3 changes only the count reason
+])
+def test_1_3_1_questions_keep_what_section_3_1_excepts(path, needle):
+    # review round 1: Q10 grades no requirement §3.1 says is not a behaviour; the 1.3.1 split keeps the 1.3.0 subsystems reason
+    assert needle in " ".join(path.read_text(encoding="utf-8").split()), needle
