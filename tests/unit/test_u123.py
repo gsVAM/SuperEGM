@@ -351,6 +351,15 @@ def test_precheck_runs_the_behaviour_gate_as_collect_does(world, tmp_path, monke
     assert not any(Path(location).exists() for location in first_locations_after_second_precheck)
 
 
+def test_precheck_rewrites_only_a_behaviour_runs_output_location(world, tmp_path, monkeypatch):
+    # a 1.3.0 body whose head adds behaviour/notes.py, outside Scope: precheck prints the scope finding at the
+    # repository path, as 1.3 does, never at a path under its kept output directory
+    w = gate_world(world, tmp_path, monkeypatch, None, body=body_130(), head={"behaviour/notes.py": "x = 1\n"})
+    builder_worktree(world, tmp_path, monkeypatch, w)
+    _, _, found = precheck(world, w, tmp_path, pr_body_of((NEW_DOD,)))
+    assert ("behaviour/notes.py", "changed path outside Scope paths") in found
+
+
 KEPT = "pytest tests/unit/test_old.py::test_kept -q"
 
 
