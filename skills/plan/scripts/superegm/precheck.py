@@ -90,8 +90,11 @@ def run(args):
     shutil.rmtree(out_dir, ignore_errors=True)
     raise
   kept = lambda m: str(out_dir / f"{m.group(1)}.out")
-  named = [(re.sub(r"^behaviour/(B\d+(?:-\d+)?-(?:base|head)\.txt)$", lambda m: str(out_dir / "behaviour" / m.group(1)),
-                   re.sub(r"^dod/(\d+)\.txt$", kept, location)), claim) for location, claim in found]
+  # a behaviour run's output is moved only for a `behaviour:` finding, never a repository path of the same shape
+  run_output = lambda location, claim: re.sub(r"^behaviour/(B\d+(?:-\d+)?-(?:base|head)\.txt)$",
+                                              lambda m: str(out_dir / "behaviour" / m.group(1)), location) \
+      if claim.startswith("behaviour: ") else location
+  named = [(run_output(re.sub(r"^dod/(\d+)\.txt$", kept, location), claim), claim) for location, claim in found]
   if named == found:  # no finding names a run's output: nothing is left behind
     shutil.rmtree(out_dir, ignore_errors=True)
   # a `holds on the base` map line is expected: listed, already contested, and not counted as a finding
