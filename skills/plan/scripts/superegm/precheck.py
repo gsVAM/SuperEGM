@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
-# Added by SuperEGM (gsVAM), 2026: the builder's precheck of spec section 6.3 (U67); the rulings' times passed to `worktree_checks` as `collect` passes them, so a test-delta settlement binds the same entry (U102, 1.3 design section 3.5).
+# Added by SuperEGM (gsVAM), 2026: the builder's precheck of spec section 6.3 (U67); the rulings' times passed to `worktree_checks` as `collect` passes them, so a test-delta settlement binds the same entry (U102, 1.3 design section 3.5); the behaviour gate's run outputs kept as a DoD run's are, and a `holds on the base` map line listed as expected and not counted (U123, 1.3.1 design section 4.2).
 
 """superegm precheck: the foreman's checks that need only the worktree, run by the builder in its own worktree
 before every push: each DoD item's fenced output and `Run` command, the test delta, the scope check and the
@@ -8,7 +8,9 @@ and, from round 2, the unit's posted rounds, recorded rulings and issue comments
 `collect` reads them (the issue comments as this launch fetched them), so a finding the owner settled is not
 reported again. The `Run` items run in a separate clone of HEAD under a temporary directory, never in the
 builder's worktree or repository; a run's output is kept in a temporary directory of its own when a `dod-<n>`
-finding names it, and removed by the unit's next precheck (or at once, when no finding names it). One line per finding in the foreman's grammar, numbered for the round the next dispatch
+finding names it, and removed by the unit's next precheck (or at once, when no finding names it); so is a behaviour
+run's, under `behaviour/` in the same directory. A `holds on the base` map line is printed as expected and not
+counted. One line per finding in the foreman's grammar, numbered for the round the next dispatch
 takes; exit 0 when there is none."""
 
 import os
@@ -82,15 +84,27 @@ def run(args):
       core.run_git(["checkout", "--quiet", "--detach", head], tree)
       found, _ = collect.worktree_checks(tree, merge_base, head, body, scope, pr_body, rulings, prior["links"], prior,
                                          deadline=deadline, out_dir=out_dir, config=handoff.config,  # `collect`'s own
-                                         times=collect.ruling_times(comments, collect.recorded_times(data)))  # its ruling times too
+                                         times=collect.ruling_times(comments, collect.recorded_times(data)),  # its ruling times too
+                                         behaviour_dir=out_dir / "behaviour")  # each behaviour run's output, kept beside the DoD ones
   except BaseException:
     shutil.rmtree(out_dir, ignore_errors=True)
     raise
   kept = lambda m: str(out_dir / f"{m.group(1)}.out")
-  named = [(re.sub(r"^dod/(\d+)\.txt$", kept, location), claim) for location, claim in found]
+  # a behaviour run's output is moved only for a `behaviour:` finding, never a repository path of the same shape
+  run_output = lambda location, claim: re.sub(r"^behaviour/(B\d+(?:-\d+)?-(?:base|head)\.txt)$",
+                                              lambda m: str(out_dir / "behaviour" / m.group(1)), location) \
+      if claim.startswith("behaviour: ") else location
+  named = [(run_output(re.sub(r"^dod/(\d+)\.txt$", kept, location), claim), claim) for location, claim in found]
   if named == found:  # no finding names a run's output: nothing is left behind
     shutil.rmtree(out_dir, ignore_errors=True)
-  found = named
+  # a `holds on the base` map line is expected: listed, already contested, and not counted as a finding, until the
+  # owner upholds it: then it is the builder's to fix, counted as `collect` raises it uncontested
+  upheld = collect.upheld_behaviour_keys(rulings, prior["links"], prior.get("behaviour"))
+  pending = lambda claim: collect.HOLDS_CLAIM_RE.match(claim) and collect.behaviour_key(claim) not in upheld
+  expected = [claim for _, claim in named if pending(claim)]
+  found = [(location, claim) for location, claim in named if not pending(claim)]
+  for claim in expected:
+    print(f"expected (goes to its ruling, contested): {claim}")
   for i, (location, claim) in enumerate(found, 1):
     print(f"foreman-{rnd}-{i} | high | {location} | regression: no | {claim}")
   return 1 if found else 0

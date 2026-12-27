@@ -1,5 +1,5 @@
 <!-- Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0.
-Added by SuperEGM (gsVAM), 2026: the wave skill's stops and by-hand rulings, moved out of the wave skill's SKILL.md (the owner's ruling: a 24K skill body is context bloat); `decision rule` settling the point-1 finding it rules, its second line, the missing-fid, CI-finding and edited-comment refusals (U103, 1.3 design sections 3.6 and 3.7); U107's head proceed `<sha7>` forms, posted and typed, and the undo refused while a proceed's merge is offered (U107, 1.3 design section 3.9). -->
+Added by SuperEGM (gsVAM), 2026: the wave skill's stops and by-hand rulings, moved out of the wave skill's SKILL.md (the owner's ruling: a 24K skill body is context bloat); `decision rule` settling the point-1 finding it rules, its second line, the missing-fid, CI-finding and edited-comment refusals (U103, 1.3 design sections 3.6 and 3.7); U107's head proceed `<sha7>` forms, posted and typed, and the undo refused while a proceed's merge is offered (U107, 1.3 design section 3.9); U129's `behaviour:` and `fix:` findings named beside the DoD findings and `tdd-order` rulings qualified for a body with Steps (1.3.1 design section 7.2). -->
 
 
 # Rulings by comment, and stops
@@ -57,7 +57,8 @@ point's section" below is the point's section of `references/decision_points.md`
   `BLOCKED` or `NEEDS_CONTEXT` comment; `respec` → nothing until `approve-spec --respec R<n>` applies it;
   `stop the unit` stops it. Every `launch-builder` here, a `held: respec` unit: step 6's `launch`. An `allowed`
   ruling refused with `no open decision names it` needs nothing more: `collect` reads a prior round's
-  `tdd-order` one, the owner's `dod-<n> allowed`, a `<fid> allowed` on a posted
+  `tdd-order` one (for a body with Steps alone, a 1.3.0 body), the owner's `dod-<n> allowed`, the owner's
+  `<fid> allowed` on a `behaviour:` or `fix:` finding (settled like a `dod-<n>` one), a `<fid> allowed` on a posted
   `test-delta:` fid and a `test-delta <file> allowed` itself.
   Nothing is posted; the journal says `ruling edited after record, ignored`
   for a recorded comment re-read, and `ruling dropped (<by>, comment <id>): …`

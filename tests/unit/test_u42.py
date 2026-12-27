@@ -1,5 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U42's pins of spec section 6 (the units limits: registered, validated, refused over, the bytes warning gone).
+# Modified by SuperEGM (gsVAM), 2026: U122's pin that `units.max_steps` caps a 1.3.1 unit's behaviours, with the `10 Steps` row re-pinned (1.3.1 design section 3.1).
 
 """U42: `scan` registers and validates the `units` limits, refuses an unfiled unit over one of them,
 drops the 24,576-byte warning, and the plan documents state the limits."""
@@ -99,10 +100,22 @@ def test_scan_drops_the_bytes_warning(world):
 
 @pytest.mark.parametrize("path,needle,present", [
   ("skills/plan/SKILL.md", "units.max_body_kb", True), ("skills/plan/SKILL.md", "--amend-units", True),
-  ("skills/plan/SKILL.md", "10 Steps", True), ("skills/plan/SKILL.md", "24,576", False),
+  ("skills/plan/SKILL.md", "10 behaviours", True), ("skills/plan/SKILL.md", "24,576", False),
   ("skills/plan/references/writing_plans.md", "units.max_files", True), ("skills/plan/references/writing_plans.md", "600", True),
   ("skills/plan/references/issue_template.md", "24,576", False), ("skills/plan/references/handoff_plan.md", "24,576", False),
   ("skills/plan/references/handoff_plan.md", "units.max_steps", True)])
 def test_plan_documents_state_the_units_limits(path, needle, present):
   # the splitting rule and references read units.* in place of 1.2's 24,576 bytes and eight Scope paths
   assert (needle in " ".join((ROOT / path).read_text(encoding="utf-8").split())) is present
+
+
+def test_units_max_steps_caps_behaviours():
+  # §3.1: units.max_steps caps a 1.3.1 unit's B<n> lines and more than 10 behaviours is a split candidate
+  fold = lambda path: " ".join((ROOT / path).read_text(encoding="utf-8").split())
+  row = next(l for l in (ROOT / "skills/plan/references/handoff_config.md").read_text(encoding="utf-8").splitlines()
+             if l.startswith("| `units.max_steps` |"))
+  skill, ref, plans = (fold(f"skills/plan/{p}") for p in ("SKILL.md", "references/handoff_plan.md", "references/writing_plans.md"))
+  assert row.startswith("| `units.max_steps` | `16` |") and "`B<n>`" in row and "Steps" not in row
+  assert "over 10 behaviours" in skill and "over 10 Steps" not in skill
+  assert "over 10 behaviours" in ref and "over 10 Steps" not in ref
+  assert "`units.max_steps` (16 behaviours)" in plans and "(16 Steps)" not in plans

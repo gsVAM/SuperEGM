@@ -1,9 +1,12 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U65's tests: the plan's words for shared files (spec section 6.1).
+# Modified by SuperEGM (gsVAM), 2026: U122's pin that the plan docs carry a U122 provenance entry (1.3.1 design section 3.3).
 
 """U65: a code dependency goes in `Blocked by`; a shared-file order is a merge order only (spec section 6.1)."""
 
 from pathlib import Path
+
+import pytest
 
 
 def _read(p):
@@ -58,3 +61,12 @@ def test_changed_files_carry_a_u65_notice_entry():
   for p in ("skills/plan/SKILL.md", "skills/plan/references/handoff_plan.md", "skills/plan/references/issue_template.md"):
     head = [l for l in Path(p).read_text().splitlines() if "Modified by SuperEGM (gsVAM), 2026:" in l][0]
     assert "(U65)" in head, p
+
+
+@pytest.mark.parametrize("path", ["skills/plan/SKILL.md", "skills/plan/references/handoff_plan.md",
+                                  "skills/plan/references/issue_template.md", "skills/plan/references/writing_plans.md",
+                                  "skills/plan/references/handoff_config.md"])
+def test_plan_docs_carry_a_u122_notice(path):
+  # every file a unit changes carries its provenance notice (docs/reference/invariants.md)
+  head = [l for l in Path(path).read_text().splitlines() if "SuperEGM (gsVAM), 2026:" in l][0]
+  assert "U122" in head, path

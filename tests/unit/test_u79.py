@@ -1,5 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U79's pins of spec section 6.5 (the planning documents, the Step grammar, scan's cite rules).
+# Modified by SuperEGM (gsVAM), 2026: U122's pin that writing_plans.md carries no test code, with its `Implement the behaviour in` row re-pinned (1.3.1 design section 3.3); the readiness plan remit read by the body's form (U132, 1.3.1 design section 3.3).
 
 """U79: the planning documents state section 6.5's rules; an old-grammar and a new-grammar plan read the same;
 scan refuses a line cite on a Consumes/Produces line and only warns on more than ten Scope cites."""
@@ -17,7 +18,7 @@ FENCE = chr(96) * 3
 
 
 @pytest.mark.parametrize("path, phrases", [
-  ("skills/plan/references/writing_plans.md", ["Implement the behaviour in"]),
+  ("skills/plan/references/writing_plans.md", ["writes no test and no implementation"]),
   ("skills/plan/references/handoff_plan.md", ["conftest", "fixture"]),
   ("resources/document_standards/handoff-standard.md",
    ["Q9", "test name, the behaviour and the expected values", "Q11", "private or harness detail"]),
@@ -30,6 +31,16 @@ def test_documents_state_the_planning_rules(path, phrases):
   # each document states §6.5's rule and drops the check-fixtures and current-line-number instructions
   text = " ".join((ROOT / path).read_text(encoding="utf-8").split())
   assert all(p in text for p in phrases) and "current line numbers" not in text
+
+
+def test_writing_plans_carries_no_test_code():
+  # §3.3: a plan writes no test and no implementation, from Overview to Self-Review
+  text = " ".join((ROOT / "skills/plan/references/writing_plans.md").read_text(encoding="utf-8").split())
+  for gone in ("def test_", "Implement the behaviour in", "which tests prove each task", "## Review Focus",
+               "**2. Step scan:**", "**4. Review Focus:**", "test names and assertions",
+               "Write the failing test", "Run test to verify it", "carries its own test cycle"):
+    assert gone not in text, gone
+  assert "- B<n>: <input or situation> — <expected outcome> (§<spec section>)" in text
 
 
 def steps_body(old: bool) -> str:
@@ -98,3 +109,12 @@ def test_scan_cite_rules(world, line, cites, form, refused, warned):
   assert any(w.startswith("scope_cites") for w in scan_json["warnings"]) is warned
   assert (not warned) or "scope_cites 11 > 10" in scan_json["warnings"]
   assert (code == 1) is refused
+
+
+def test_readiness_plan_remit_reads_by_form():
+  # §3.3: the plan remit reads behaviours in a 1.3.1 body and Steps in a 1.3.0 one; remit: agents/readiness.md from `### Plan reviews`
+  # to the next `---`, whitespace folded
+  text = (ROOT / "agents/readiness.md").read_text(encoding="utf-8")
+  remit = " ".join(text.split("### Plan reviews", 1)[1].split("---", 1)[0].split())
+  assert "`## Behaviours`" in remit and "a behaviour" in remit
+  assert "An actionability gap in a plan is only a Step a builder reading the code could not act on" in remit

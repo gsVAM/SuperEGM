@@ -1,6 +1,6 @@
 # Why SuperEGM
 
-<!-- Modified by SuperEGM (gsVAM), 2026: moved word for word out of README.md ("Why it exists", "Built by SuperEGM", "What it is not") when the README became a landing page; links rewritten for this folder. -->
+<!-- Modified by SuperEGM (gsVAM), 2026: moved word for word out of README.md ("Why it exists", "Built by SuperEGM", "What it is not") when the README became a landing page; links rewritten for this folder; U131's plan row and the builder's own tests (1.3.1 design section 3.1). -->
 
 [← SuperEGM](../README.md) · [All documentation](../README.md#documentation)
 
@@ -42,7 +42,7 @@ The philosophy:
 | | One long AI session | SuperEGM |
 | --- | --- | --- |
 | **Design** | Lives in the chat, changes as it goes | A written spec, reviewed by agents who never saw the chat, frozen at a sha256 on approval |
-| **Plan** | Implicit | One test-first plan per unit, reviewed against the spec, filed as a GitHub issue |
+| **Plan** | Implicit | One plan per unit that names its behaviours, reviewed against the spec and filed as a GitHub issue; the builder writes the tests |
 | **Who checks the code** | The session that wrote it | A fresh foreman per pull request head, which re-runs the checks itself, plus CI |
 | **Who merges** | Whoever holds the credential | Only you: a repository ruleset keeps every agent identity off the base branch |
 | **Git history** | Your name on everything | Agent commits under the SuperEGM GitHub App, your commits and merges under yours |
@@ -52,7 +52,7 @@ The philosophy:
 
 ## Built by SuperEGM
 
-SuperEGM is built with SuperEGM, and its own records are the only numbers this README quotes about it. Every design in [docs/specs/](https://github.com/gsVAM/superegm/tree/main/docs/specs) went through the workflow described here: brainstormed, reviewed by isolated reviewers until it converged, cut into units filed as GitHub issues, built test-first by fresh builders under the SuperEGM GitHub App, reviewed head by head, and merged by its owner. The issues, pull requests and review comments are public in this repository.
+SuperEGM is built with SuperEGM, and its own records are the only numbers this README quotes about it. Every design in [docs/specs/](https://github.com/gsVAM/superegm/tree/main/docs/specs) went through the workflow described here: brainstormed, reviewed by isolated reviewers until it converged, cut into units filed as GitHub issues, built by fresh builders under the SuperEGM GitHub App, reviewed head by head, and merged by its owner. The issues, pull requests and review comments are public in this repository.
 
 > **What this README does not claim.** Tracks and the sweep have no field measurements yet, and nothing here quotes someone else's numbers as SuperEGM's result. Where a figure appears, it comes from SuperEGM's own build records or from the cited source, and says which.
 

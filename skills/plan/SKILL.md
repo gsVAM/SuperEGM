@@ -12,7 +12,7 @@ description: >-
   Claude Code only.
 ---
 
-<!-- Modified by SuperEGM (gsVAM), 2026: phase 2 of the SuperEGM loop (the plan file, graph, scan, decide); EGM's approval, review gate, dry run and filing steps live in review-spec, review-plan and file; `[--handoff <id>]`, `filed_elsewhere` and the handoff's directory (U20); the `Tier:` field (U33); the split rules, the `width:` line and the header's wave plan (U29); what a Step holds (1.2.1 §6.5); the scope-cite warning stated (U79); the `units.*` limits stated (U42); the driven wait and the typed run on a wait record, the frozen mode (U45); shared files are a merge order, `Blocked by` carries code dependencies (U65); the answered chain record taken as the owner's (U70); a `replan: R<n>` section rewritten with a `Corrected: R<n>` row (U90); a unit's own test file as a `Run` item and the full suite as CI's (U119, 1.3 design section 3.3). -->
+<!-- Modified by SuperEGM (gsVAM), 2026: phase 2 of the SuperEGM loop (the plan file, graph, scan, decide); EGM's approval, review gate, dry run and filing steps live in review-spec, review-plan and file; `[--handoff <id>]`, `filed_elsewhere` and the handoff's directory (U20); the `Tier:` field (U33); the split rules, the `width:` line and the header's wave plan (U29); what a Step holds (1.2.1 §6.5); the scope-cite warning stated (U79); the `units.*` limits stated (U42); the driven wait and the typed run on a wait record, the frozen mode (U45); shared files are a merge order, `Blocked by` carries code dependencies (U65); the answered chain record taken as the owner's (U70); a `replan: R<n>` section rewritten with a `Corrected: R<n>` row (U90); a unit's own test file as a `Run` item and the full suite as CI's (U119, 1.3 design section 3.3); the 1.3.1 unit's Behaviours in place of Steps and a Review focus, what a good behaviour is, and `units.max_steps` read against behaviours (U122, 1.3.1 design sections 3.1 and 3.3). -->
 
 <!-- Added by the elephant-goldfish-model Astra fork (gsVAM), 2026: the handoff skill. Not part of google/elephant-goldfish-model. -->
 
@@ -28,7 +28,7 @@ This skill runs in Claude Code only. In any other host reply with one line,
 An approved spec (`/superegm:review-spec` wrote `approvals/<spec-slug>.json`
 in the store) becomes a plan file: one `### U<nn>` section per row of the
 spec's `## Units` table, each section the whole brief a builder gets (spec
-section 9.1: objective, interfaces, definition of done, review focus, Steps,
+section 9.1 and 1.3.1 design section 3.1: objective, interfaces, definition of done, behaviours,
 decisions). The helper's `graph` parses the file under the approval, derives
 the waves, renders one issue body per unit in the layout of
 `references/issue_template.md` and hashes the unfiled bodies into the store
@@ -94,11 +94,11 @@ drafting.
 
 1.  Read the spec's `## Units` table. For every row not yet in the plan
     file add one `### U<nn>: <title>` section by section 2's schema, its
-    Steps by section 3's rules. A row the section's `Landed:` line names (a unit that landed in an earlier handoff) gets no section.
+    Behaviours by section 3's rules. A row the section's `Landed:` line names (a unit that landed in an earlier handoff) gets no section.
     Nor does a row filed in another handoff of the spec: `graph` lists them in `handoff_units.json`'s `filed_elsewhere` and refuses a section for one.
     Keep every section already there; a filed unit's section (one with an
     issue number in `state.json`) is frozen and stays byte-identical.
-    Set `Tier:` on every section not yet filed (a filed one stays as it is, doable without the row) by section 2's criteria (`difficult`, `doable` or `easy`): it picks the builder's model and effort, and a wrong tier costs rounds.
+    Set `Tier:` on every section not yet filed (a filed one stays as it is, doable without the row) by section 2's criteria (`difficult`, `doable` or `easy`; a design left to the builder does not make a unit `difficult`): it picks the builder's model and effort, and a wrong tier costs rounds.
     A unit marked `replan: R<n>` (an unfiled unit a respec touched; `gate` refuses it
     `gate: <U> needs a re-plan after respec R<n>` and `next` prints `plan`) gets its section rewritten from
     the corrected spec, its Design range in the new approval's lines, with a `Corrected: R<n>` field row
@@ -120,26 +120,25 @@ The one exception is the release's closing sweep, `Blocked by` the rows it sweep
 A unit calling a function, extending a change or consuming an interface of another unit lists it in `Blocked by`; a `Shared files` order says only which pull request merges first, a merge order, so units sharing a file build in parallel for a handoff whose approval carries `rounds` (an approval without `rounds` keeps 1.2's serial edges).
 `README.md` and `docs/claude.md` are edited by one closing unit per release (a docs sweep, or the release's last unit) and never by the others, which, where they would have edited them, append a `docs: see U<n>` note to their Objective's one sentence instead.
 Shared test helpers are split per module: a unit adds its own test file, never a line in `test_helper.py` unless it owns it.
-Size `L` is a split candidate: the `proportion` reviewer reports a unit over 10 Steps, over `units.max_body_kb` (25 KB by default) or `units.max_files` (10 Scope paths), or whose Scope crosses subsystems.
-`scan` refuses an unfiled unit over `units.max_body_kb`, `units.max_files` or `units.max_steps` (16), naming the unit, the limit and the value; a filed unit is never checked again.
+Size `L` is a split candidate: the `proportion` reviewer reports a unit over 10 behaviours, over `units.max_body_kb` (25 KB by default) or `units.max_files` (10 Scope paths), or whose Scope crosses subsystems.
+`scan` refuses an unfiled unit over `units.max_body_kb`, `units.max_files` or `units.max_steps` (16, the most `B<n>` lines a unit may have), naming the unit, the limit and the value; a filed unit is never checked again.
 A split that needs a row the spec's `## Units` table lacks goes through `approve-spec --amend-units`, typed by the owner outside this skill; never work around the frozen spec.
 
-**Writing a Step** (spec section 9.1; the full rules are section 3 of
-`references/handoff_plan.md`). The fence carries the test's signature (its name, and a `@pytest.mark.parametrize` table copied from the spec when it gives several cases),
-one comment line saying the behaviour, and its assertions with the spec's exact values;
-a full test body appears only for an algorithm or data the assertions do not determine.
-It names an exception class or any other name only when the public or shared contract requires it, never a fixture,
-conftest attribute, private helper or monkeypatch target: those and the arrange code are the builder's,
-and a unit's Scope lists the conftest and fixture files its tests may touch (for example `tests/conftest.py`).
-The `Implement` line is one sentence: the file, the behaviour and the values the spec pins, with a signature only
-for a public or shared contract that is not already a Produces line; it never restates what the test asserts.
+**Writing a behaviour** (1.3.1 design section 3.1; the full rules are section 3 of
+`references/handoff_plan.md`). A unit's `Behaviours` section holds one or more lines
+`- B<n>: <input or situation> — <expected outcome> (§<spec section>)`, numbered from B1 with no gap,
+or the single line `- none: <reason>` for a unit that adds or changes no behaviour (a pure refactor, a move,
+a change to prose only: prose is judged by reviewers, not pinned by new tests).
+A good behaviour has one observable outcome (a return value, an output line, an exit code, a file written
+or a refusal's text), inputs concrete enough that two builders would write tests that agree, and the spec line it comes from.
+A behaviour the unit must preserve is not a behaviour: the existing tests and the test delta guard it.
+A plan writes no test and no implementation: the builder writes both, and an example in a behaviour line is a suggestion that says so.
+A unit with behaviours names, as Scope files, the test files its builder writes its tests in, `(create)` or `(modify)`,
+and the `conftest.py` or fixture files those tests may touch (for example `tests/conftest.py`);
+otherwise its Scope names an existing test file only when the unit changes what that file pins (a re-pin or a removal),
+and the tests that guard behaviour it keeps stay out of Scope, so the test delta still guards them.
 A code cite (`path:line`) is evidence, never a requirement: `scan` refuses one on an Interfaces or Produces line, and warns, without refusing, when a body has more than ten cites into its own Scope paths.
-A rule family is one parametrized Step, never one Step per rule; a copy/rename table or an edit list is test data,
-one parametrized test over it (the test is the table) and an `Implement` line that says "make the table hold".
-The `Run` line and the closing line are optional: absent, the Step's command is `pytest <test path>::<test name> -q`,
-or `pytest <test path> -k <test name> -q` when the fence is parametrized, and the commits are
-`test(S<n>): <test name>` then `feat(S<n>): <test name>`; an explicit ``Run `<command>` `` line
-overrides the default and is the Step's one command.
+A unit with any `B<n>` behaviour carries at least one `Run` item that runs the unit's own tests.
 A unit's DoD `Run` items never run the full suite (about 11 minutes, over a Bash call's limit): a unit's own test file is a `Run` item, and the full suite is covered by `CI green on the head`.
 
 ## Step 3: graph
@@ -172,8 +171,7 @@ The `set` reviewer reads that line to grade a chain it names `low`; it checks it
     `scan: <n> problem(s)`. The rules are spec section 9.1's: `body-size`
     (over 49,152 bytes: split the unit), `checkbox`, `placeholder`,
     `consumes-undefined`, `consumes-producer`, `global-constraints`,
-    `review-focus`, `review-focus-test`, `step-group`, `step-scope`,
-    `interface-cite`, `decision-blocking`, `units-limit` (an unfiled unit over
+    `behaviour`, `form` (a body that reads as another form than its unit's, as when a template puts `{{behaviours}}` under another heading), `interface-cite`, `decision-blocking`, `units-limit` (an unfiled unit over
     a `units.*` limit, as above: split it through `approve-spec --amend-units`), and the raw-text
     `banned-term`, `mention`, `merge-marker`, `dod-missing`. A `units: units.<key>: …` line
     has no unit: that `units` value in `.superegm/config.json` is out of range, so fix it
