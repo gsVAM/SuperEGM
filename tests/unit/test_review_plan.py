@@ -1,5 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0.
 # Modified by SuperEGM (gsVAM), 2026: the `width:` line and the plan header in `set-input`, the chain check and the split check prose (U29); the proportion split check reads the `units.*` limits and names its config input and evidence (U52).
+# Modified by SuperEGM (gsVAM), 2026: the pins of plan review by a body's form, 1.3.1 against 1.3.0 (U132).
 """U06: plan review — the dispatch set, the set reviewer, fix-design, the skill file."""
 import argparse
 import hashlib
@@ -356,3 +357,18 @@ def test_proportion_inputs_drop_the_bytes_warning(needle, present):
 def test_proportion_split_check_names_its_config_input_and_evidence(needle, present):
     # round 2: the config is read at the repository root, defaults for a missing file or key; split evidence is scan's numbers, not warnings
     assert (needle in " ".join(PROPORTION.read_text(encoding="utf-8").split())) is present
+
+
+@pytest.mark.parametrize("needle", [
+    "`## Behaviours` section holds a `- B<n>:` or `- none:` line",                                         # §3.2's form test
+    "observable, cited and testable from its line",                                                         # Q9, 1.3.1
+    "Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)",
+    "cover the unit's Design range",                                                                        # Q10, 1.3.1
+    "no test code, internal function names, or Step order",                                                 # Q11, 1.3.1
+    "Definition-of-done item 1 is the tdd-order sentence",                                                  # Q9, 1.3.0, kept
+    "whose every test name appears in its own Steps",                                                       # Q10, 1.3.0, kept
+])
+def test_handoff_standard_grades_a_1_3_1_body(needle):
+    # §3.3: Q9 to Q11 in a 1.3.1 version beside the 1.3.0 one, by the body's form; text: handoff-standard.md, whitespace folded
+    text = " ".join(STANDARD.read_text(encoding="utf-8").split())
+    assert needle in text, needle
