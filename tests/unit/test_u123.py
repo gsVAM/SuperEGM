@@ -173,3 +173,44 @@ def test_every_behaviour_is_mapped_once_admitted_and_masked(world, tmp_path, mon
     review_worktree = g.worktree
     assert [re.sub(r"command refused \(.*\): ", "command refused (…): ", line) for line in located] == expected
     assert not (review_worktree / "ran").exists()  # a refused command is not run
+
+
+OLD_DOD = "python3 -m pytest tests/unit/test_old.py -q"
+HEAD_4 = {
+    "tests/unit/test_new.py": "from mod import new\n\n\ndef test_two():\n    assert new() == 2\n\n\n"
+                              "def test_broken():\n    assert new() == 3\n\n\n"
+                              "def test_skips():\n    import pytest\n    pytest.skip('not yet')\n",
+    "tests/unit/test_old.py": BASE_FILES["tests/unit/test_old.py"] + "\n\ndef test_added():\n    assert count() == 2\n",
+    "src/other.py": "x = 1\n",
+}
+
+
+@pytest.mark.parametrize("command, expected", [
+    ("pytest tests/unit/test_new.py::test_two -q", []),
+    ("pytest tests/unit/test_old.py::test_kept -q", ["behaviour: B1 passes on the base (pytest tests/unit/test_old.py::test_kept -q)"]),
+    ("pytest tests/unit/test_old.py::test_added -q", ["behaviour: B1 passes on the base (pytest tests/unit/test_old.py::test_added -q)"]),
+    ("pytest tests/unit/test_new.py::test_broken -q", ["behaviour: B1 fails on the head (pytest tests/unit/test_new.py::test_broken -q)"]),
+    ("pytest tests/unit/test_new.py::test_skips -q", ["behaviour: B1 ran no passing test (pytest tests/unit/test_new.py::test_skips -q)"]),
+    ("python3 -m pytest tests/unit/test_new.py::test_skips -q",
+     ["behaviour: B1 ran no passing test (python3 -m pytest tests/unit/test_new.py::test_skips -q)"]),
+    ("python3 -c 'from mod import new'", []),
+    ("pytest tests/unit/test_old.py::test_kept -q\nB1: pytest tests/unit/test_old.py::test_added -q",
+     ["behaviour: B1 passes on the base (pytest tests/unit/test_old.py::test_kept -q)",
+      "behaviour: B1 passes on the base (pytest tests/unit/test_old.py::test_added -q)"]),
+])
+def test_each_mapped_command_fails_on_the_base_and_passes_on_the_head(world, tmp_path, monkeypatch, command, expected):
+    # U01's 1.3.1 body holds B1 alone and the DoD items `Run `pytest tests/unit/test_new.py -q`` and
+    # `Run `python3 -m pytest tests/unit/test_old.py -q``; the head adds `mod.new`, adds tests/unit/test_new.py (test_two
+    # passes on the head, test_broken fails there, test_skips imports `mod.new` then skips) and adds test_added, which
+    # passes without `mod.new`, to tests/unit/test_old.py, whose test_kept the base already holds and passes; the head
+    # also changes src/other.py outside Scope; the PR body maps `B1: <command>` (a `\n` in it starts a second B1 line)
+    g = gate(world, tmp_path, monkeypatch, f"B1: {command}", behaviours=("B1",), dod=(NEW_DOD, OLD_DOD), head=HEAD_4)
+    claims = [claim for _, claim in g.behaviour]
+    locations = [location for location, _ in g.behaviour]
+    round_dir, lines = g.round_dir, g.lines
+    scope_line = next(line for line in lines if line.endswith("| changed path outside Scope paths"))
+    behaviour_lines = [line for line in lines if " | behaviour: " in line]
+    assert claims == expected  # the `behaviour:` claims of `r<n>/foreman.findings`
+    assert all((round_dir / location).is_file() for location in locations)  # each run's whole output, beside `dod/`
+    assert len(set(locations)) == len(locations)  # one output file per run, so two B1 lines never share one
+    assert all(lines.index(scope_line) < lines.index(line) for line in behaviour_lines)  # after scope and tdd-order
