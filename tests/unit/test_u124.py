@@ -85,6 +85,7 @@ def naming(found, path):
     (".github/scripts/check.py", False), (".eslintrc.js", False), ("src/.hidden/x.py", False),
     ("docs/build.py", False), ("README.md", False), ("src/app/data.json", False),
     ("tests/helpers/util.py", False), ("conftest.py", False), ("src/app/util_test.go", False),
+    ("Tests/helpers/util.py", False), ("Tests/AppTests/StoreTests.swift", False), ("src/Conftest.py", False),
 ])
 def test_only_ordinary_product_source_takes_the_fix_route(world, tmp_path, monkeypatch, path, routed):
     # U01's 1.3.1 body (Scope: tests/unit/test_fix.py, DoD `Run `pytest tests/unit/test_fix.py -q``); the base holds
@@ -188,6 +189,12 @@ DECLARES_NOTHING = {
         dict(base={BILLING: BUG}, head={BILLING: FIXED}),
     "a 1.3.0 body (Steps, the tdd-order item 1); the head modifies src/app/billing.py, declared with test_still_red":
         dict(fixes=[f"{BILLING}: {RED}"], base={BILLING: BUG}, head={BILLING: FIXED}, body=body_130(FIX_TEST, (FIX_DOD,))),
+    "the pull request renames the declared path src/app/moved.py into Scope":
+        dict(fixes=[f"src/app/moved.py: {RED}"], base={"src/app/moved.py": BUG * 20},
+             head={"src/app/moved.py": None, "src/app/new_place.py": BUG * 20}, scope=SCOPE + (("src/app/new_place.py", "create"),)),
+    "the unit's Scope names no test file as a file; an unchanged test outside it pins the fix":
+        dict(fixes=[f"{BILLING}: pytest {FIX_TEST}::test_rounding -q — rounds half down"], base={BILLING: BUG, FIX_TEST: tests_text()},
+             head={BILLING: FIXED}, scope=(("docs/notes.md", "modify"),)),
 }
 
 
@@ -201,6 +208,10 @@ DECLARES_NOTHING = {
     ("the pull request modifies src/app/billing.py and declares no fix", ["src/app/billing.py | changed path outside Scope paths"]),
     ("a 1.3.0 body (Steps, the tdd-order item 1); the head modifies src/app/billing.py, declared with test_still_red",
      ["src/app/billing.py | changed path outside Scope paths"]),
+    ("the pull request renames the declared path src/app/moved.py into Scope",
+     ["src/app/moved.py | changed path outside Scope paths (created or deleted; a fix modifies an existing file)"]),
+    ("the unit's Scope names no test file as a file; an unchanged test outside it pins the fix",
+     ["src/app/billing.py | changed path outside Scope paths"]),
 ])
 def test_a_fixes_line_that_declares_nothing(world, tmp_path, monkeypatch, case, expected):
     # as Step 1; `located` holds every Scope and `fix:` finding of `superegm collect`
@@ -208,6 +219,32 @@ def test_a_fixes_line_that_declares_nothing(world, tmp_path, monkeypatch, case, 
     w = fix_world(world, tmp_path, monkeypatch, kw.pop("fixes", ()), **kw)
     located = scope_and_fix(collected(world, w)[0])
     assert located == expected
+
+
+OTHER_TEST = "tests/unit/test_other.py"
+
+
+@pytest.mark.parametrize("command, expected", [
+    (f"pytest {FIX_TEST}::test_rounding -q", []),
+    (f"pytest {OTHER_TEST}::test_rounding -q",
+     [f"src/app/billing.py | fix: src/app/billing.py command refused (…): pytest {OTHER_TEST}::test_rounding -q"]),
+])
+def test_a_fix_command_runs_a_test_file_the_units_scope_names(world, tmp_path, monkeypatch, command, expected):
+    # §5: the fix's test lives in a test file inside the unit's Scope; the base holds tests/unit/test_other.py, outside
+    # Scope and unchanged, whose test_rounding fails with billing.py restored and passes on the head
+    w = fix_world(world, tmp_path, monkeypatch, [f"{BILLING}: {command} — rounds half down"],
+                  base={BILLING: BUG, OTHER_TEST: tests_text()}, head={BILLING: FIXED})
+    located = [re.sub(r"command refused \(.*\): ", "command refused (…): ", line) for line in scope_and_fix(collected(world, w)[0])]
+    assert located == expected
+
+
+@pytest.mark.parametrize("path, shown", [("src/@acme/setup.py", "src/@ acme/setup.py"), ("src/a | b/setup.py", "src/a ¦ b/setup.py")])
+def test_an_excluded_declared_path_is_masked(world, tmp_path, monkeypatch, path, shown):
+    # §5: every declared path is masked as §4.2's claims are, an excluded one's Scope finding included, so a mention or a
+    # ` | ` in it neither splits the finding's line nor makes the review unpostable
+    w = fix_world(world, tmp_path, monkeypatch, [f"{path}: pytest {FIX_TEST}::test_bug -q — the state reads bug"],
+                  base={path: BUG}, head={path: FIXED}, bug_path=path)
+    assert scope_and_fix(collected(world, w)[0]) == [f"{shown} | changed path outside Scope paths ({NOT_SOURCE})"]
 
 
 B = "src/app/billing.py: pytest tests/unit/test_fix.py::{} -q — rounds half down"
