@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U62
-# Modified by SuperEGM (gsVAM), 2026: the merge orders' never-merge test re-pinned to the hard limit that names the pull request (U128, 1.3.1 design section 7.1).
+# Modified by SuperEGM (gsVAM), 2026: the merge orders' never-merge test re-pinned to the hard limit that names the pull request (U128, 1.3.1 design section 7.1); the merge orders' section holds only its own paragraph (U128, review round 1).
 
 """U62 (spec sections 6.1 and 4.2): a pull request GitHub reads `CONFLICTING` gives its unit the view status
 `conflict`; a clean or proceeded head with no launch since its authorizing outcome's launch is relaunched once for a
@@ -469,6 +469,18 @@ def test_merge_orders_square_with_never_merge():
   # change-review-3-1, codebase-details-3-1: an ordinary launch is pointed at no merge orders it does not carry
   plain = launch_builder.orders_text([], "/bin/gh", 0)
   assert "merge orders below" not in plain and "they never merge your pull request" not in plain
+
+
+def test_the_merge_orders_section_holds_only_the_merge_orders_paragraph():
+  # review round 1 (codebase-details-1-1): `orders_text` turns the `<!-- merge: -->` line into `## The merge orders`, so a merge launch's section runs to
+  # the next `##` heading and must hold nothing but that paragraph; section: the text between the two headings of a merge launch's orders
+  from superegm import launch_builder
+  merging = launch_builder.orders_text(["Bash(git merge:*)"], "/bin/gh", 0, merge=True)
+  section = merging.split("## The merge orders\n", 1)[1].split("\n## ", 1)[0]
+  assert "change nothing beyond the merge and its conflict resolution" in section
+  for other in ("**Builder status:**", "**Deviation (<kind>):**", "**Reply <fid>:**", "**A 1.3.0 body**"):
+    assert other not in section, other
+  assert merging.split("## The merge orders\n", 1)[1].split("\n## ", 1)[1].startswith("Hard limits")
 
 
 # ---------------------------------------------------------------- S6: the board and the inbox
