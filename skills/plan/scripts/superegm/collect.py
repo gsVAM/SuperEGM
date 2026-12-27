@@ -281,23 +281,28 @@ def is_pytest(command: str) -> bool:
 
 def behaviour_runs(entries: list, worktree: Path, merge_base: str, head: str, gh: str, deadline: float, out_dir: Path) -> None:
   """Each admitted entry's runs, set on it as `base` and `head` (`run_mapped`'s record): first every base run, in
-  a `git clone --shared` of `worktree` (through `core.run_git`, hook-free, no worktree registered, no `origin`)
-  under a temporary directory, checked out at `merge_base` with every test file (`TEST_RE`) the head adds or
-  changes copied in; then every head run in `worktree`. Each run's whole output is written to
-  `out_dir/<stem>-base.txt` or `-head.txt`."""
+  a throwaway `git clone --shared` of `worktree` (through `core.run_git`, hook-free, no worktree registered, no
+  `origin`) under a fresh temporary directory, checked out at `merge_base` with every test file (`TEST_RE`) the
+  head adds or changes copied in, the directory removed whatever the outcome; then every head run in `worktree`.
+  `core.run_git` takes no timeout, so `deadline` decides only whether the clone starts; a base run it never
+  started is unstarted. Each run's whole output is written to `out_dir/<stem>-base.txt` or `-head.txt`."""
   if not entries:
     return
-  tree = Path(tempfile.mkdtemp(prefix="superegm-behaviour-")) / "tree"
-  core.run_git(["clone", "--quiet", "--shared", "--no-checkout", str(worktree), str(tree)], worktree)
-  core.run_git(["remote", "remove", "origin"], tree)
-  core.run_git(["checkout", "--quiet", "--detach", merge_base], tree)
-  tests = [p for p in core.run_git(["diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", merge_base, head],
-                                   worktree).split("\0") if p and TEST_RE.search(p)]
-  if tests:
-    core.run_git(["checkout", "--quiet", head, "--", *tests], tree)
-  env = run_env(gh, tree)
+  if time.time() < deadline:
+    with tempfile.TemporaryDirectory(prefix="superegm-behaviour-") as scratch:
+      tree = Path(scratch) / "tree"
+      core.run_git(["clone", "--quiet", "--shared", "--no-checkout", str(worktree), str(tree)], worktree)
+      core.run_git(["remote", "remove", "origin"], tree)
+      core.run_git(["checkout", "--quiet", "--detach", merge_base], tree)
+      tests = [p for p in core.run_git(["diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", merge_base, head],
+                                       worktree).split("\0") if p and TEST_RE.search(p)]
+      if tests:
+        core.run_git(["checkout", "--quiet", head, "--", *tests], tree)
+      env = run_env(gh, tree)
+      for e in entries:
+        e["base"] = kept_run(e, "base", tree, env, deadline, out_dir)
   for e in entries:
-    e["base"] = kept_run(e, "base", tree, env, deadline, out_dir)
+    e.setdefault("base", {"exit": None, "summary": None, "timed_out": True, "out": ""})  # the clone never started
   env = run_env(gh, worktree)
   for e in entries:
     e["head"] = kept_run(e, "head", worktree, env, deadline, out_dir)
@@ -1094,7 +1099,8 @@ def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope
   """The foreman's checks that need only the worktree, the one function `collect` and `precheck` both call
   (spec section 6.3): the changed paths, commits, `Exists` paths and test delta are read, the DoD `Run` items whose
   output `pr_body` pastes run (`dod_runs`, outputs under `out_dir`; none when it is None) with the worktree's git
-  config and every `hold` path held whole and written back, then `worktree_findings` reads them, with the rulings'
+  config and every `hold` path held whole and written back, then the behaviour map's admitted commands in the same
+  hold (`behaviour_runs`, outputs under `behaviour/` beside `out_dir`), then `worktree_findings` reads them, with the rulings'
   times (`times`, `ruling_times`: both callers pass the same, so a settlement binds the same entry). Returns
   `(found, facts)`: `(location, claim)` per finding and `{changed, commits, present, delta, runs, texts, pasted}`."""
   # NUL-separated: a Scope path may hold a space, and a quoted or split name would be reported outside Scope
@@ -1106,12 +1112,17 @@ def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope
   delta = test_delta(*delta_files(worktree, merge_base, head, commits, named), named)
   pasted = {int(m.group(1)): m.group(2) for m in DOD_RESULT_RE.finditer(pr_body)}
   runs, texts = {}, {}
+  entries, unmapped = behaviour_lines(body, pr_body, config)
   if out_dir is not None:  # every input is read; the files a run could edit are held whole, then the `Run` items run
     git_config = worktree / core.run_git(["rev-parse", "--git-common-dir"], worktree).strip() / "config"
     held = {path: path.read_bytes() if path.is_file() else None for path in [*hold, git_config]}
+    gh = gh or shutil.which("gh") or "gh"
     try:
       runs = dod_runs([(i, cmd, last_line(pasted[i])) for i, kind, cmd in items if kind == "run" and i in pasted], worktree,
-                      run_env(gh or shutil.which("gh") or "gh", worktree), deadline, out_dir)
+                      run_env(gh, worktree), deadline, out_dir)
+      # then the behaviour map's admitted commands, in the same hold and under the same deadline (1.3.1 design section 4.2)
+      behaviour_runs([e for e in entries if e["finding"] is None], worktree, merge_base, head, gh, deadline,
+                     out_dir.parent / "behaviour")
     finally:  # written back whole when a run changed them: an edit a run made to them is overwritten, nothing else is
       for path, raw in held.items():
         if raw is None:
@@ -1121,10 +1132,6 @@ def worktree_checks(worktree: Path, merge_base: str, head: str, body: str, scope
     out = lambda i: out_dir / f"{i}.out"
     texts = {int(i): (out(i).read_text(encoding="utf-8", errors="replace") if out(i).is_file() else "", pasted[int(i)])
              for i in runs}  # each side's whole text: its last count line is compared, not its last line
-  entries, unmapped = behaviour_lines(body, pr_body, config)
-  if out_dir is not None:  # the behaviour map's admitted commands (1.3.1 design section 4.2), outputs beside `out_dir`
-    behaviour_runs([e for e in entries if e["finding"] is None], worktree, merge_base, head,
-                   gh or shutil.which("gh") or "gh", deadline, out_dir.parent / "behaviour")
   behaviours = behaviour_findings(entries, unmapped, config)
   found = worktree_findings(body, scope, worktree, changed, pr_body, commits, rulings, links, runs=runs, texts=texts,
                             config=config, present=present, delta=delta, prior=prior, times=times, behaviours=behaviours)
