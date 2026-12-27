@@ -1,0 +1,101 @@
+# Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
+# Added by SuperEGM (gsVAM), 2026: U124's pins of fixes outside Scope (1.3.1 design section 5, with section 4.2's steps 2 to 5 and section 4.4's Astra brief line).
+
+"""U124: in a 1.3.1 body a changed path outside Scope that the PR body's `### Fixes` declares is no Scope finding
+when it modifies ordinary product source no open unit owns and its command fails on a head clone with only that
+file restored to the merge base and passes on the head; every excluded path is the reasoned Scope finding; a 1.3.0
+body ignores `### Fixes`. Fixtures: conftest's `world`, test_foreman's `prepared` and test_u123's gate helpers."""
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+import superegm as core
+import test_foreman
+from conftest import set_config
+from test_foreman import UNIT, prepared
+from test_u123 import FOREMAN_LINE_RE, body_130, body_131, builder_worktree, collected, on_path, precheck, section_with
+
+FIX_TEST = "tests/unit/test_fix.py"
+FIX_DOD = f"pytest {FIX_TEST} -q"
+BILLING = "src/app/billing.py"
+SCOPE = ((FIX_TEST, "create"),)
+BUG, FIXED = 'STATE = "bug"\n', 'STATE = "fixed"\n'  # a declared file's base and head text, valid Python either way
+NOT_SOURCE = "not ordinary source code; a fix may not touch it"
+
+
+def tests_text(bug_path=BILLING):
+    """tests/unit/test_fix.py as the head adds it: test_bug and test_rounding fail with their file holding `bug` and
+    pass with it `fixed`; test_unrelated passes either way; test_still_red fails everywhere; test_skips skips on the
+    head and fails with the file restored; test_hangs sleeps where billing.py is restored; test_base_ok passes on the
+    base; test_f<i> as test_rounding for src/app/f<i>.py."""
+    return (
+        "import time\nfrom pathlib import Path\n\nimport pytest\n\n\n"
+        "def fixed(path):\n    return 'fixed' in Path(path).read_text(encoding='utf-8')\n\n\n"
+        f"def test_bug():\n    assert fixed({bug_path!r})\n\n\n"
+        f"def test_rounding():\n    assert fixed({BILLING!r})\n\n\n"
+        "def test_unrelated():\n    assert True\n\n\n"
+        "def test_still_red():\n    assert False\n\n\n"
+        f"def test_skips():\n    assert fixed({BILLING!r})\n    pytest.skip('later')\n\n\n"
+        f"def test_hangs():\n    if not fixed({BILLING!r}):\n        time.sleep(60)\n    assert fixed({BILLING!r})\n\n\n"
+        "def test_base_ok():\n    assert True\n"
+        + "".join(f"\n\ndef test_f{i}():\n    assert fixed('src/app/f{i}.py')\n" for i in range(1, 7)))
+
+
+def pr_body_with(fixes=(), behaviours_map=None, dod=(FIX_DOD,)):
+    """The builder's PR body: each DoD `Run` item pasted, the `### Behaviours` map when given, then `### Fixes`."""
+    text = "U01\n\n" + "".join(f"### DoD {i}\n```\n$ {cmd}\nok\n```\n\n" for i, cmd in enumerate(dod, 2))
+    if behaviours_map is not None:
+        text += f"### Behaviours\n```\n{behaviours_map}\n```\n\n"
+    if fixes:
+        text += "### Fixes\n```\n" + "\n".join(fixes) + "\n```\n\n"
+    return text + "Closes #2\n"
+
+
+def fix_world(world, tmp_path, monkeypatch, fixes=(), *, base=None, head=None, scope=SCOPE, body=None, bug_path=BILLING,
+              behaviours_map=None, extra_sections="", before=None, **kw):
+    """U01's round prepared on its head: a 1.3.1 body (B1, the DoD item `Run `pytest tests/unit/test_fix.py -q``) unless
+    `body`, Scope `scope`, the base holding `base`, the head adding tests/unit/test_fix.py and writing `head` (None
+    deletes), the PR body declaring `fixes`; `extra_sections` follow U01's in the plan."""
+    on_path(tmp_path, monkeypatch)
+    monkeypatch.setattr(test_foreman, "BODY", body if body is not None else body_131(("B1",), (FIX_DOD,)))
+    monkeypatch.setattr(test_foreman, "SECTION", section_with(scope) + extra_sections)
+    units = {**core.DEFAULT_CONFIG["units"], "max_steps": 16}
+    monkeypatch.setattr(test_foreman, "set_config", lambda w, **c: set_config(w, **c, units=units))
+    if before is not None:
+        before()
+    return prepared(world, tmp_path, monkeypatch, commits=[("feat: the unit", {FIX_TEST: tests_text(bug_path), **(head or {})})],
+                    base_files=base or {}, pr_body=pr_body_with(fixes, behaviours_map), **kw)
+
+
+def naming(found, path):
+    """`<location> | <claim>` of each finding that names `path`."""
+    return [f"{location} | {claim}" for location, claim in found if path in location or path in claim]
+
+
+@pytest.mark.parametrize("path, routed", [
+    ("src/app/billing.py", True), ("lib/builder_setup.py", True), ("src/confirm.py", True), ("src/app_config.py", True),
+    ("web/src/view.tsx", True), ("cmd/server/main.go", True), ("Sources/App/Store.swift", True),
+    ("setup.py", False), ("settings.py", False), ("config.py", False), ("karma.conf.js", False), ("vite.config.ts", False),
+    ("jest.setup.js", False), ("setupTests.js", False), ("myproj/settings/test.py", False),
+    ("config/environments/test.rb", False), ("Conf/app.py", False), ("src/SETUP.py", False),
+    (".github/scripts/check.py", False), (".eslintrc.js", False), ("src/.hidden/x.py", False),
+    ("docs/build.py", False), ("README.md", False), ("src/app/data.json", False),
+    ("tests/helpers/util.py", False), ("conftest.py", False), ("src/app/util_test.go", False),
+])
+def test_only_ordinary_product_source_takes_the_fix_route(world, tmp_path, monkeypatch, path, routed):
+    # U01's 1.3.1 body (Scope: tests/unit/test_fix.py, DoD `Run `pytest tests/unit/test_fix.py -q``); the base holds
+    # `path`, the head modifies it, and the PR body's `### Fixes` declares `<path>: pytest tests/unit/test_fix.py::test_bug -q
+    # — <bug>`, a test that fails with `path` restored to the merge base and passes on the head; `located` is
+    # `<location> | <claim>` per foreman finding of `superegm collect` that names `path`; `ran` whether the command ran
+    w = fix_world(world, tmp_path, monkeypatch, [f"{path}: pytest {FIX_TEST}::test_bug -q — the state reads bug"],
+                  base={path: BUG}, head={path: FIXED}, bug_path=path)
+    found, _ = collected(world, w)
+    located = naming(found, path)
+    outputs = w.dir / "r1" / "fix"
+    ran = outputs.is_dir() and any(outputs.iterdir())
+    reason = "changed path outside Scope paths (not ordinary source code; a fix may not touch it)"
+    assert located == ([] if routed else [f"{path} | {reason}"])
+    assert ran is routed
