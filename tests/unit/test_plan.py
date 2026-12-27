@@ -774,7 +774,7 @@ SPLIT = [
   (PLAN_SKILL, "wave plan", True), (PLAN_SKILL, "singleton", True), (PLAN_SKILL, "`approve-spec --amend-units`", True),
   (PLAN_REF, "which the per-unit check reports as a split candidate", True), (PLAN_REF, "about twenty Step groups", False),
   (PLAN_REF, "`width: none`", True), (PLAN_REF, "(after U<b>)", True), (PLAN_REF, "Waves:", True),
-  (TEMPLATE, "24,576", False), (TEMPLATE, "ten Steps or a fenced share of 0.40", True), (TEMPLATE, "32,768", False), (TEMPLATE, "twenty Steps", False),
+  (TEMPLATE, "24,576", False), (TEMPLATE, "ten behaviours or a fenced share of 0.40", True), (TEMPLATE, "32,768", False), (TEMPLATE, "twenty Steps", False),
 ]
 
 
@@ -916,3 +916,17 @@ def test_plan_docs_say_what_a_good_behaviour_is(path):
   text = " ".join((ROOT / path).read_text(encoding="utf-8").split())
   assert all(n in text for n in GOOD), path
   assert not any(n in text for n in GONE), path
+
+
+from superegm.graph import BODY_TEMPLATE_BEHAVIOURS
+
+
+def test_issue_template_shows_the_behaviours_layout():
+  # §3.2: the default layout is BODY_TEMPLATE_BEHAVIOURS
+  raw = (ROOT / "skills/plan/references/issue_template.md").read_text(encoding="utf-8")
+  text = " ".join(raw.split())
+  layout = raw.split("## Default layout", 1)[1].split("## Placeholders", 1)[0]
+  assert BODY_TEMPLATE_BEHAVIOURS.strip() in layout
+  assert "{{steps}}" not in layout and "{{review_focus}}" not in layout
+  assert "| `{{behaviours}}` |" in raw and "must hold `{{behaviours}}`" in text
+  assert "ten behaviours or a fenced share of 0.40" in text and "every review-focus test in its unit's Steps" not in text
