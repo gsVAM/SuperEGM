@@ -157,11 +157,14 @@ def run_mapped(command: str, cwd: Path, env: dict, deadline: float) -> dict:
 def check_command(command: str, heads: set) -> str | None:
   """Why a `### Behaviours` map command may not run, None when it may (1.3.1 design section 4.2, Admissible): split
   by `shlex.shlex(…, posix=True, punctuation_chars=True)` with `commenters` empty, so a `#` hides nothing, its only
-  control operator `&&`; a backtick or `$(` anywhere in the raw text, quoted or not, a line break, and a command
+  control operator `&&`; a backtick, `$(` or `$'` anywhere in the raw text, quoted or not, a line break, and a command
   `shlex` cannot split (an unclosed quote, a trailing backslash) are refused; the first word of each `&&` segment
-  must be in `heads`, the first words of the segments of the unit's DoD `Run` items."""
+  must be in `heads`, the first words of the segments of the unit's DoD `Run` items. `$'` is bash's ANSI-C quoting
+  (bash is `/bin/sh` on macOS), which `shlex` reads as a `$` then a quoted word: a `;` it sees quoted, bash may not."""
   if "`" in command or "$(" in command:
     return "a backtick or `$(`"
+  if "$'" in command:
+    return "ANSI-C quoting `$'`"
   if "\n" in command or "\r" in command:
     return "a line break"
   lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
