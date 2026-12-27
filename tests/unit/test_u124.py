@@ -246,3 +246,63 @@ def test_the_fix_test_fails_with_only_its_file_restored_and_passes_on_the_head(w
     assert all(re.fullmatch(re.escape(e).replace("…", ".*"), c) for c, e in zip(fix_claims, expected))
     assert all((round_dir / loc).is_file() for loc in run_locations) and refused_locations <= {"src/app/billing.py", "src/app/f6.py"}
     assert all(lines.index(b) < lines.index(f) for b in behaviour_lines for f in fix_lines)
+
+
+def round_1_posted(world, kw, location, claim, outcome="revise", seen=None):
+    """Round 1 of U01's head review posted with foreman-1-1 at `location` claiming `claim`, its outcome `outcome`;
+    `seen`, when given, takes `launch_builder.failing_head_rounds` read right after it."""
+    def post():
+        st0, card0, _ = test_foreman.seed(world, **{**kw, "rounds": [{**test_foreman.POSTED_R1, "outcome": outcome}]})
+        test_foreman.open_head_review(world, st0, card0, "0" * 40, {
+            "change-review": "", "foreman": f"foreman-1-1 | high | {location} | regression: no | {claim}\n"})
+        if seen is not None:
+            from superegm.launch_builder import failing_head_rounds
+            seen.append(failing_head_rounds(st0, UNIT))
+    return post
+
+
+def round_2_open_claims(world, w):
+    """Round 2 collected: the claims of its open foreman findings."""
+    collected(world, w, r=2)
+    rnd = json.loads((w.st.path("reviews", w.rid) / "round-2.json").read_text(encoding="utf-8"))
+    return [f["claim"] for f in rnd["reviewers"]["foreman"]["findings"] if f["disposition"] is None]
+
+
+def ruling_kw(ruling):
+    """`ruling` (`owner: <text>`, an issue comment, or `judges:p-1 recorded: <text>`, the foreman file's record) as
+    `seed`'s keywords, beside round 1 posted and a second launch."""
+    who, _, text = ruling.partition(": ")
+    kw = dict(launches=test_foreman.TWO_LAUNCHES)
+    if who == "owner":
+        kw["comments"] = {2: [test_foreman.c(13, "owner", f"**Ruling:** {text}")]}
+    else:
+        kw.update(decisions=[{"id": "q1", "point": 1, "source": "review r round 1"}],
+                  rulings=[{"decision": "q1", "ruling": text, "by": "judges:p-1", "reason": "r", "posted": "comment 13",
+                            "posted_at": "2026-11-02T13:00:00Z"}])
+    return kw
+
+
+@pytest.mark.parametrize("path, claim", [
+    ("setup.py", "changed path outside Scope paths (not ordinary source code; a fix may not touch it)"),
+    ("setup.py", "changed path outside Scope paths (in U07's Scope; post the bug to the message board)"),
+    ("setup.py", "changed path outside Scope paths (created or deleted; a fix modifies an existing file)"),
+    ("setup.py", "changed path outside Scope paths"),
+    ("src/app/billing.py", "changed path outside Scope paths (in U07's Scope; post the bug to the message board)"),
+])
+def test_a_reasoned_scope_finding_is_matched_by_its_prefix(world, tmp_path, monkeypatch, path, claim):
+    # round 1 of U01's head review posted foreman-1-1 at `path` with `claim`, its outcome `contested: …`, no ruling yet
+    # (the owner's comment below is not in the record `failing_head_rounds` reads)
+    seen, contested = [], {**test_foreman.POSTED_R1, "outcome": "contested: foreman-1-1"}
+    fixes = [f"{path}: pytest {FIX_TEST}::test_rounding -q — rounds half down"]
+    ruled = ruling_kw("owner: foreman-1-1 finding overruled — needed")
+    # the owner's `**Ruling:** foreman-1-1 finding overruled — needed` precedes round 2 on the same head, whose PR body
+    # still declares `<path>: pytest tests/unit/test_fix.py::test_rounding -q — rounds half down` (test_rounding fails
+    # with `path` restored and passes on the head); U07, whose Scope held src/app/billing.py unlanded in round 1, lands
+    # in the saved status before round 2, so in round 2 that widened path passes both exclusions and takes the fix check
+    w = fix_world(world, tmp_path, monkeypatch, fixes, base={path: BUG}, head={path: FIXED}, extra_sections=u07_section(),
+                  before=round_1_posted(world, ruled, path, claim, outcome=contested["outcome"], seen=seen),
+                  rounds=[contested], **ruled)
+    assert seen == [0]  # failing_head_rounds(store, "U01") == 0
+    owned_by(w, "U07 of this handoff, landed in the saved status")
+    round_2_claims = round_2_open_claims(world, w)
+    assert not any(c.startswith(("changed path outside Scope paths", f"fix: {path}")) for c in round_2_claims)
