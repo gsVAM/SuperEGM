@@ -90,7 +90,7 @@ def run(args):
     shutil.rmtree(out_dir, ignore_errors=True)
     raise
   kept = lambda m: str(out_dir / f"{m.group(1)}.out")
-  named = [(re.sub(r"^behaviour/(.+)$", lambda m: str(out_dir / "behaviour" / m.group(1)),
+  named = [(re.sub(r"^behaviour/(B\d+(?:-\d+)?-(?:base|head)\.txt)$", lambda m: str(out_dir / "behaviour" / m.group(1)),
                    re.sub(r"^dod/(\d+)\.txt$", kept, location)), claim) for location, claim in found]
   if named == found:  # no finding names a run's output: nothing is left behind
     shutil.rmtree(out_dir, ignore_errors=True)
