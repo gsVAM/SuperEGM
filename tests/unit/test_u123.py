@@ -52,6 +52,14 @@ def test_a_map_command_is_admissible_only_from_the_dod_heads_joined_by_and(comma
     assert reason is None or reason.strip()
 
 
+@pytest.mark.parametrize("command", ["pytest $'\\'' ; touch ran #'", "pytest $'tests/a.py::test_x' -q"])
+def test_a_map_command_holding_ansi_c_quoting_is_refused(command):
+    # bash, `/bin/sh` on macOS, reads `$'…'` as ANSI-C quoting where `shlex` reads a `$` then a quoted word: in the
+    # first, bash sees a `;` that `shlex` sees quoted, so `$'` is refused anywhere in the raw text, as `$(` is
+    reason = collect.check_command(command, {"pytest"})
+    assert reason is not None and reason.strip()
+
+
 @pytest.fixture
 def cwd(tmp_path):
     folder = tmp_path / "empty"
