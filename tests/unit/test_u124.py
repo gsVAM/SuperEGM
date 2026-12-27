@@ -55,19 +55,20 @@ def pr_body_with(fixes=(), behaviours_map=None, dod=(FIX_DOD,)):
 
 
 def fix_world(world, tmp_path, monkeypatch, fixes=(), *, base=None, head=None, scope=SCOPE, body=None, bug_path=BILLING,
-              behaviours_map=None, extra_sections="", before=None, **kw):
-    """U01's round prepared on its head: a 1.3.1 body (B1, the DoD item `Run `pytest tests/unit/test_fix.py -q``) unless
-    `body`, Scope `scope`, the base holding `base`, the head adding tests/unit/test_fix.py and writing `head` (None
-    deletes), the PR body declaring `fixes`; `extra_sections` follow U01's in the plan."""
+              behaviours_map=None, extra_sections="", before=None, dod=(FIX_DOD,), **kw):
+    """U01's round prepared on its head: a 1.3.1 body (B1, the DoD `Run` items `dod`, by default
+    `pytest tests/unit/test_fix.py -q`) unless `body`, Scope `scope`, the base holding `base`, the head adding
+    tests/unit/test_fix.py and writing `head` (None deletes), the PR body declaring `fixes`; `extra_sections` follow
+    U01's in the plan."""
     on_path(tmp_path, monkeypatch)
-    monkeypatch.setattr(test_foreman, "BODY", body if body is not None else body_131(("B1",), (FIX_DOD,)))
+    monkeypatch.setattr(test_foreman, "BODY", body if body is not None else body_131(("B1",), dod))
     monkeypatch.setattr(test_foreman, "SECTION", section_with(scope) + extra_sections)
     units = {**core.DEFAULT_CONFIG["units"], "max_steps": 16}
     monkeypatch.setattr(test_foreman, "set_config", lambda w, **c: set_config(w, **c, units=units))
     if before is not None:
         before()
     return prepared(world, tmp_path, monkeypatch, commits=[("feat: the unit", {FIX_TEST: tests_text(bug_path), **(head or {})})],
-                    base_files=base or {}, pr_body=pr_body_with(fixes, behaviours_map), **kw)
+                    base_files=base or {}, pr_body=pr_body_with(fixes, behaviours_map, dod), **kw)
 
 
 def naming(found, path):
@@ -327,3 +328,24 @@ def test_a_ruled_fix_finding_carries_by_path_kind_and_command(world, tmp_path, m
                   before=round_1_posted(world, kw, "fix/F1-restored.txt", PASSES_RESTORED), rounds=[test_foreman.POSTED_R1], **kw)
     round_2_claims = round_2_open_claims(world, w)
     assert any(c.startswith("fix: src/app/billing.py ") for c in round_2_claims) is raised
+
+
+def test_precheck_reports_a_fix_finding_and_keeps_its_runs_output(world, tmp_path, monkeypatch):
+    # `superegm precheck --unit U01 --pr-body <file>` in the builder's worktree, run twice; the PR body file declares
+    # `src/app/billing.py: pytest tests/unit/test_fix.py::test_unrelated -q — rounds half down`; `collect_claims` are
+    # `superegm collect`'s claims on the same head
+    fixes = [f"{BILLING}: {UNRELATED} — rounds half down"]
+    dod = (UNRELATED,)  # a green DoD run, whose summary (and its timing) raises nothing
+    w = fix_world(world, tmp_path, monkeypatch, fixes, base={BILLING: BUG}, head={BILLING: FIXED}, dod=dod)
+    builder_worktree(world, tmp_path, monkeypatch, w)
+    first_exit, _, first = precheck(world, w, tmp_path, pr_body_with(fixes, dod=dod))
+    first_claims = [claim for _, claim in first]
+    first_run_locations = [location for location, claim in first if claim.startswith("fix: ") and location != BILLING]
+    assert first_run_locations  # the restored run's output, which `passes …` names
+    assert all(Path(location).is_file() for location in first_run_locations)
+    precheck(world, w, tmp_path, pr_body_with(fixes, dod=dod))
+    first_run_locations_after_second_precheck = first_run_locations
+    monkeypatch.chdir(world.repo)
+    collect_claims = [claim for _, claim in collected(world, w)[0]]
+    assert first_exit == 1 and first_claims == collect_claims
+    assert not any(Path(location).exists() for location in first_run_locations_after_second_precheck)
