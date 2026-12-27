@@ -2,7 +2,7 @@
 Added by the elephant-goldfish-model Astra fork (gsVAM), 2026: the standard
 for the handoff plan. Not part of google/elephant-goldfish-model.
 Modified by SuperEGM (gsVAM), 2026: questions 8–11, severities high|medium|low, the fix-design path.
-Modified by SuperEGM (gsVAM), 2026: the complete Step, the fence's private detail, the blocking question's failure scenario (1.2.1 §6.5); Q9 and Q11 named in their text (U79). -->
+Modified by SuperEGM (gsVAM), 2026: the complete Step, the fence's private detail, the blocking question's failure scenario (1.2.1 §6.5); Q9 and Q11 named in their text (U79); questions 9 to 11 of a 1.3.1 body beside the 1.3.0 ones, graded by the body's form (U132, 1.3.1 design section 3.3). -->
 
 # Handoff Standard
 
@@ -81,6 +81,38 @@ failure is a finding at the unit (or the pair of units) where it occurs.
     requires are exempt.
     A proportion finding names the Step and the bytes it would remove; it is
     `medium` at most.
+
+### Questions 9 to 11 of a 1.3.1 body
+
+Questions 9 to 11 above are the 1.3.0 versions and stay as written. A body is
+graded by its form: it is a 1.3.1 body when its `## Behaviours` section holds a
+`- B<n>:` or `- none:` line, and a 1.3.0 body otherwise. A 1.3.0 body is graded
+by questions 9 to 11 above, unchanged. A 1.3.1 body is graded by these three,
+which replace them for it; it has no Steps to grade.
+
+9.  **Behaviours observable, DoD item 1 present (1.3.1).** Every behaviour is
+    observable, cited and testable from its line: it states a result a test can
+    observe, cites the spec section or the Interfaces line it comes from, and
+    needs no test code to be read. Definition-of-done item 1 is the sentence
+    "Every behaviour is pinned by a test that fails on the base and passes on
+    the head (checked by the foreman)". A behaviour that is not observable,
+    cited or testable, or a wrong item 1, is high.
+10. **Behaviours cover the Design range, Global constraints present (1.3.1).**
+    The unit's behaviours cover the unit's Design range: every requirement of
+    the spec sections it cites that design section 3.1 counts as a behaviour is
+    stated by a behaviour. Not graded here: a behaviour the unit must preserve
+    (the existing tests guard it), a requirement of a unit that changes only
+    prose, moves code or is a pure refactor (prose is judged by reviewers, not
+    pinned). A requirement outside these that no behaviour covers is high. A
+    `- none:` body is held to its reason, judged by what the unit's Scope
+    changes: a `- none:` body whose unit changes more than prose, a move or a
+    pure refactor while its Design range adds or changes a behaviour is high,
+    whatever its reason line says. The plan's `## Global constraints` lines
+    appear verbatim, as under 1.3.0; missing or altered is medium.
+11. **Proportion of the behaviours (1.3.1).** No behaviour line scripts the
+    implementation: no test code, internal function names, or Step order. A
+    finding names the behaviour (`U07 B3`, or `U07 Behaviours` for the whole
+    section) and the bytes it would remove; it is `medium` at most.
 
 ## Severity
 

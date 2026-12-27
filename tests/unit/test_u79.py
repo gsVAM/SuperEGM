@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U79's pins of spec section 6.5 (the planning documents, the Step grammar, scan's cite rules).
-# Modified by SuperEGM (gsVAM), 2026: U122's pin that writing_plans.md carries no test code, with its `Implement the behaviour in` row re-pinned (1.3.1 design section 3.3).
+# Modified by SuperEGM (gsVAM), 2026: U122's pin that writing_plans.md carries no test code, with its `Implement the behaviour in` row re-pinned (1.3.1 design section 3.3); the readiness plan remit read by the body's form (U132, 1.3.1 design section 3.3).
 
 """U79: the planning documents state section 6.5's rules; an old-grammar and a new-grammar plan read the same;
 scan refuses a line cite on a Consumes/Produces line and only warns on more than ten Scope cites."""
@@ -109,3 +109,12 @@ def test_scan_cite_rules(world, line, cites, form, refused, warned):
   assert any(w.startswith("scope_cites") for w in scan_json["warnings"]) is warned
   assert (not warned) or "scope_cites 11 > 10" in scan_json["warnings"]
   assert (code == 1) is refused
+
+
+def test_readiness_plan_remit_reads_by_form():
+  # §3.3: the plan remit reads behaviours in a 1.3.1 body and Steps in a 1.3.0 one; remit: agents/readiness.md from `### Plan reviews`
+  # to the next `---`, whitespace folded
+  text = (ROOT / "agents/readiness.md").read_text(encoding="utf-8")
+  remit = " ".join(text.split("### Plan reviews", 1)[1].split("---", 1)[0].split())
+  assert "`## Behaviours`" in remit and "a behaviour" in remit
+  assert "An actionability gap in a plan is only a Step a builder reading the code could not act on" in remit

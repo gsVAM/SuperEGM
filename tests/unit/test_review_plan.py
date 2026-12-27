@@ -1,5 +1,5 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0.
-# Modified by SuperEGM (gsVAM), 2026: the `width:` line and the plan header in `set-input`, the chain check and the split check prose (U29); the proportion split check reads the `units.*` limits and names its config input and evidence (U52).
+# Modified by SuperEGM (gsVAM), 2026: the `width:` line and the plan header in `set-input`, the chain check and the split check prose (U29); the proportion split check reads the `units.*` limits and names its config input and evidence (U52); the pins of plan review by a body's form, 1.3.1 against 1.3.0 (U132, 1.3.1 design section 3.3).
 """U06: plan review — the dispatch set, the set reviewer, fix-design, the skill file."""
 import argparse
 import hashlib
@@ -356,3 +356,51 @@ def test_proportion_inputs_drop_the_bytes_warning(needle, present):
 def test_proportion_split_check_names_its_config_input_and_evidence(needle, present):
     # round 2: the config is read at the repository root, defaults for a missing file or key; split evidence is scan's numbers, not warnings
     assert (needle in " ".join(PROPORTION.read_text(encoding="utf-8").split())) is present
+
+
+@pytest.mark.parametrize("needle", [
+    "`## Behaviours` section holds a `- B<n>:` or `- none:` line",                                         # §3.2's form test
+    "observable, cited and testable from its line",                                                         # Q9, 1.3.1
+    "Every behaviour is pinned by a test that fails on the base and passes on the head (checked by the foreman)",
+    "cover the unit's Design range",                                                                        # Q10, 1.3.1
+    "no test code, internal function names, or Step order",                                                 # Q11, 1.3.1
+    "Definition-of-done item 1 is the tdd-order sentence",                                                  # Q9, 1.3.0, kept
+    "whose every test name appears in its own Steps",                                                       # Q10, 1.3.0, kept
+])
+def test_handoff_standard_grades_a_1_3_1_body(needle):
+    # §3.3: Q9 to Q11 in a 1.3.1 version beside the 1.3.0 one, by the body's form; text: handoff-standard.md, whitespace folded
+    text = " ".join(STANDARD.read_text(encoding="utf-8").split())
+    assert needle in text, needle
+
+
+@pytest.mark.parametrize("needle", [
+    "`## Behaviours` section holds a `- B<n>:` or `- none:` line",
+    "Does any behaviour line script the implementation?",
+    "more than 10 behaviours is a split candidate",
+    "every behaviour is mechanical",
+    "a novel algorithm, an unverified platform behaviour, or interfaces consumed from more than one subsystem",
+])
+def test_proportion_asks_question_11_of_a_1_3_1_body(needle):
+    # §3.3: question 11 of a 1.3.1 body's behaviours (scripting, size by behaviour count, tier by §3.1); the 1.3.0 questions stay
+    # (Q11, TIER_CHECK); text: proportion.md, whitespace folded
+    text = " ".join(PROPORTION.read_text(encoding="utf-8").split())
+    assert needle in text, needle
+
+
+def test_review_plan_dispatches_proportion_by_form():
+    # §3.3: the proportion dispatch asks question 11 of a 1.3.1 body's behaviours; item3: SKILL.md's Step 2 item 3, whitespace folded
+    step2 = SKILL.read_text(encoding="utf-8").split("## Step 2: dispatch", 1)[1].split("## Step 3", 1)[0]
+    item3 = " ".join(step2.split("\n3. Per due unit, one `proportion`", 1)[1].split("\n4. One `set`", 1)[0].split())
+    assert "1.3.1" in item3 and "behaviours" in item3
+
+
+@pytest.mark.parametrize("path, needle", [
+    (STANDARD, "a behaviour the unit must preserve"),                          # §3.1: not a behaviour, guarded by the existing tests
+    (STANDARD, "a unit that changes only prose, moves code or is a pure refactor"),  # §3.1: writes `- none:`, prose is judged by reviewers
+    (STANDARD, "a `- none:` body whose unit changes more than prose, a move or a pure refactor while its Design range "
+               "adds or changes a behaviour is high"),                         # review rounds 2-3: the unit is tested, not its range
+    (PROPORTION, "and the subsystems reason is unchanged"),                    # §3.3 changes only the count reason
+])
+def test_1_3_1_questions_keep_what_section_3_1_excepts(path, needle):
+    # review round 1: Q10 grades no requirement §3.1 says is not a behaviour; the 1.3.1 split keeps the 1.3.0 subsystems reason
+    assert needle in " ".join(path.read_text(encoding="utf-8").split()), needle
