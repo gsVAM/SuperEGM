@@ -439,6 +439,19 @@ def test_a_ruled_behaviour_finding_carries_by_id_kind_and_command(world, tmp_pat
     assert any(c.startswith("behaviour: ") for c in precheck_claims) is raised
 
 
+@pytest.mark.parametrize("command", ["pytest tests/a.py -q | tee out.txt", "a): tests/a.py"])
+def test_a_refused_command_carries_by_its_command_whatever_the_reason(command):
+    # spec section 4.2: a ruling carries by behaviour id, kind and the command as written, never by the refusal's reason:
+    # the same command refused past the map cap, then for its own text, keeps one key, a reason holding `): ` included
+    body, cap_body = body_131(("B1",), (NEW_DOD,)), body_131(("B1",), (NEW_DOD,))
+    past_cap = collect.behaviour_lines(cap_body, pr_body_of((NEW_DOD,), f"B1: {OK1}\nB1: {OK1}\nB1: {OK1}\nB1: {command}"),
+                                       {"units": {"max_steps": 1}})[0][-1]["finding"]
+    own = collect.behaviour_lines(body, pr_body_of((NEW_DOD,), f"B1: {command}"), {"units": {"max_steps": 16}})[0][-1]["finding"]
+    assert past_cap[1] != own[1]  # two reasons
+    shown = collect.shown_text(command, {})
+    assert collect.behaviour_key(past_cap[1]) == collect.behaviour_key(own[1]) == ("B1", "command refused", shown)
+
+
 def test_an_unruled_holds_on_the_base_finding_keeps_its_id_and_its_one_contest(world, tmp_path, monkeypatch):
     # round 1 posted foreman-1-1, `behaviour: B1 holds on the base (…)` at B1, contested by the builder's map line; no
     # ruling; round 2's PR body maps the same line: the finding is carried under foreman-1-1, posted once, and round 2's
