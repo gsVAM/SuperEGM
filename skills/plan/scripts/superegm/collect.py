@@ -276,6 +276,29 @@ def behaviour_findings(entries: list, unmapped: list, config: dict = None) -> li
   return found + unmapped
 
 
+COMMAND_FREE = ("has no test", "holds on the base", "is not a behaviour of")  # the kinds whose claim holds no command
+RUN_KINDS = ("passes on the base", "fails on the head", "ran no passing test", "timed out on the base", "timed out on the head")
+
+
+def behaviour_key(claim: str):
+  """A `behaviour:` claim's carry key (1.3.1 design section 4.2): `(B<n>, kind, command)`, the command as the claim
+  shows it (` ¦ ` rewritten and `review.mask`ed, as both a posted and a new claim carry it) and None for a
+  command-free kind; a refusal keyed on its reason and command together. None for any other claim."""
+  m = re.match(r"behaviour: (B\d+) (.*)$", claim)
+  if not m:
+    return None
+  b, rest = m.groups()
+  for kind in COMMAND_FREE:
+    if rest.startswith(kind):
+      return b, kind, None
+  for kind in RUN_KINDS:
+    if rest.startswith(f"{kind} (") and rest.endswith(")"):
+      return b, kind, rest[len(kind) + 2:-1]
+  if rest.startswith("command refused ("):
+    return b, "command refused", rest[len("command refused "):]
+  return None
+
+
 def is_pytest(command: str) -> bool:
   """A `pytest` run: a token, in any `&&` segment, is `pytest` or ends in `/pytest` (`python3 -m pytest` counts)."""
   lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
@@ -728,7 +751,8 @@ def collect(args, card):
   # the worktree's checks, shared with `precheck`: the files a run could edit (the foreman file, the round's record,
   # the worktree's git config) are held whole while the DoD `Run` items run
   checked, facts = worktree_checks(worktree, entry["merge_base"], entry["head"], text, scope, pr_body, rulings, contest_of,
-                                   {"dod": prior_dod, "delta": prior_delta, "scope": prior_scope, "tdd": prior_tdd},
+                                   {"dod": prior_dod, "delta": prior_delta, "scope": prior_scope, "tdd": prior_tdd,
+                                    "behaviour": settled["behaviour"]},
                                    deadline=deadline, out_dir=r / "dod", config=handoff.config, times=ruling_times(comments, recorded_times(data)),
                                    hold=[st.path("foreman", unit)] + ([st.path("reviews", rid, f"round-{n}.json")] if rid else []))
   commits, present, delta, runs, texts = (facts[k] for k in ("commits", "present", "delta", "runs", "texts"))
@@ -1080,8 +1104,9 @@ def posted_findings(st, rid, rounds: list) -> dict:
   failure and `dod` its item number (a ruled one stays ruled in every later round), `delta` its `test_delta` entry
   in each posted round holding it, `(posted_at, entry)` in round order (a carried copy picks up a later entry; a
   settlement binds the one it ruled on, `bound_entry`), `links` the fid a contest or carried copy names (a reply
-  may answer under it); `disposed` the copies with a disposition (a settled copy settles what it carries)."""
-  out = {"scope": {}, "tdd": {}, "dod": {}, "delta": {}, "links": {}, "disposed": set()}
+  may answer under it); `disposed` the copies with a disposition (a settled copy settles what it carries);
+  `behaviour` each `behaviour:` fid's carry key (`behaviour_key`), the key a ruling on it waives."""
+  out = {"scope": {}, "tdd": {}, "dod": {}, "delta": {}, "links": {}, "disposed": set(), "behaviour": {}}
   for e in rounds or []:
     if e.get("phase") != "posted":
       continue
@@ -1096,6 +1121,8 @@ def posted_findings(st, rid, rounds: list) -> dict:
         out["tdd"][f["id"]] = f["claim"].removeprefix("tdd-order: ")
       if (m := re.match(r"dod-(\d+): ", f["claim"])):
         out["dod"][f["id"]] = int(m.group(1))
+      if (key := behaviour_key(f["claim"])) is not None:
+        out["behaviour"][f["id"]] = key
       if (m := re.match(r"(?:contested|unreplied) (\S+):", f["claim"])):
         out["links"][f["id"]] = m.group(1)
         if f.get("disposition") is not None:
@@ -1204,7 +1231,10 @@ def worktree_findings(body: str, scope: list, worktree: Path, changed: list, pr_
       continue
     step = re.match(r"S(\d+):", failure) or re.search(r"test\(S(\d+)\)", failure)
     found.append((tests.get(int(step.group(1)), "tests/") if step else "tests/", f"tdd-order: {failure}"))
-  found += list(behaviours)
+  # a behaviour finding takes a `dod-<n>` finding's route: an overrule or allowance of a posted `behaviour:` fid (a
+  # contest's copy followed back to it) waives its key, the behaviour id, the kind and the command as written
+  waived = {key for fid, key in (prior.get("behaviour") or {}).items() if fid in overruled | allowed}
+  found += [(location, claim) for location, claim in behaviours if behaviour_key(claim) not in waived]
   return found
 
 
