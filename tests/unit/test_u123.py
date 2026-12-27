@@ -7,6 +7,7 @@ fail) and in the review worktree (where it must pass), and exempt from the test 
 files; a 1.3.0 body is gated as in 1.3. Fixtures: conftest's `world` and test_foreman's `seed`, `pr_repo`,
 `dispatched` and `open_head_review`."""
 
+import json
 import os
 import re
 import subprocess
@@ -272,3 +273,17 @@ def test_the_behaviour_runs_stay_in_the_hold_and_leave_nothing_behind(world, tmp
     assert all((w.dir / "r1" / location).is_file() for location, _ in found if location != "B1")
     assert credential_helper == ""  # the shared git config written back, as for the DoD runs
     assert worktree_list_after == worktree_list_before and temp_entries_after == temp_entries_before
+
+
+HOLDS = "B1: holds on the base — mod.count already returns 2 on main"
+
+
+def test_holds_on_the_base_goes_straight_to_its_ruling(world, tmp_path, monkeypatch):
+    # the map holds `B1: holds on the base — mod.count already returns 2 on main` and B2 mapped to a test that fails on
+    # the base and passes on the head; `superegm collect` runs nothing for B1
+    g = gate(world, tmp_path, monkeypatch, f"{HOLDS}\nB2: {OK1}")
+    located = [f"{location} | {claim}" for location, claim in g.behaviour]
+    builder_contested = json.loads((g.w.st.path("reviews", g.w.rid) / "round-1.json").read_text(encoding="utf-8"))["builder_contested"]
+    assert located == ["B1 | behaviour: B1 holds on the base (mod.count already returns 2 on main)"]
+    assert [entry["reason"] for entry in builder_contested] == ["mod.count already returns 2 on main"]
+    assert sorted(p.name for p in (g.round_dir / "behaviour").iterdir()) == ["B2-base.txt", "B2-head.txt"]  # nothing for B1
