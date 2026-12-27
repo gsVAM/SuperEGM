@@ -453,6 +453,23 @@ def test_a_refused_command_carries_by_its_command_whatever_the_reason(command):
     assert collect.behaviour_key(past_cap[1]) == collect.behaviour_key(own[1]) == ("B1", "command refused", shown)
 
 
+def test_an_upheld_holds_on_the_base_finding_goes_back_to_the_builder(world, tmp_path, monkeypatch):
+    # round 1 posted foreman-1-1, `behaviour: B1 holds on the base (…)`; the owner upheld it; round 2's PR body keeps the
+    # line: the finding is raised again and, upheld, is no longer the builder's contest, in collect (no
+    # `builder_contested` entry) and in precheck (counted, exit 1), as a settled `dod-<n>` fid's contest is dropped
+    claim = "behaviour: B1 holds on the base (mod.count already returns 2 on main)"
+    w = ruled_round_2(world, tmp_path, monkeypatch, claim, "owner: foreman-1-1 finding upheld", HOLDS, ("B1",))
+    builder_worktree(world, tmp_path, monkeypatch, w)
+    code, _, found = precheck(world, w, tmp_path, pr_body_of((NEW_DOD,), HOLDS))
+    monkeypatch.chdir(world.repo)
+    collected(world, w, r=2)
+    rnd = json.loads((w.st.path("reviews", w.rid) / "round-2.json").read_text(encoding="utf-8"))
+    open_claims = [f["claim"] for f in rnd["reviewers"]["foreman"]["findings"] if f["disposition"] is None]
+    assert [c for c in open_claims if c.startswith("behaviour: ")] == [claim]  # beside `upheld foreman-1-1: no `fixed` reply`
+    assert rnd["builder_contested"] == []
+    assert (code, [c for _, c in found if c.startswith("behaviour: ")]) == (1, [claim])
+
+
 def test_an_unruled_holds_on_the_base_finding_keeps_its_id_and_its_one_contest(world, tmp_path, monkeypatch):
     # round 1 posted foreman-1-1, `behaviour: B1 holds on the base (…)` at B1, contested by the builder's map line; no
     # ruling; round 2's PR body maps the same line: the finding is carried under foreman-1-1, posted once, and round 2's
