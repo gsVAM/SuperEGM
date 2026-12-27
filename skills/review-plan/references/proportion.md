@@ -1,5 +1,5 @@
 <!-- Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0.
-Added by SuperEGM (gsVAM), 2026: the zoom-out persona's plan brief for the `proportion` reviewer (design section 9.2); the fence's private detail and the readiness plan remit (1.2.1 §6.5); the split check reads the `units.*` limits (U52). -->
+Added by SuperEGM (gsVAM), 2026: the zoom-out persona's plan brief for the `proportion` reviewer (design section 9.2); the fence's private detail and the readiness plan remit (1.2.1 §6.5); the split check reads the `units.*` limits (U52); question 11, the split and the tier asked of a 1.3.1 body's behaviours (U132). -->
 
 # Proportion: the zoom-out goldfish's plan brief
 
@@ -89,6 +89,26 @@ even under every number. Read the tier as the tier check reads it, from the body
 under `## Scope, order and risk`: a `difficult` unit at Size `L` that meets a reason is named in this finding (its
 claim says so) and draws no tier finding of its own. The helper splits nothing and enforces
 neither check; the author splits or keeps the unit.
+
+## A 1.3.1 body
+
+Read the body's form first: a body whose `## Behaviours` section holds a `- B<n>:` or `- none:` line is
+a 1.3.1 body; any other is a 1.3.0 body, and the question, the tier check and the split check above
+are asked of it as written. A 1.3.1 body has no Steps; scan's `steps` field and its over-10 warning
+count its `B<n>` lines. Of a 1.3.1 body you ask three questions of its behaviours, in place of the
+Step questions above:
+
+1. Question 11: Does any behaviour line script the implementation? A behaviour that carries test
+   code, an internal function name or a Step order is a finding. Its location is the behaviour
+   (`U07 B3`, or `U07 Behaviours` for the whole section), and the claim names the bytes it would
+   remove; `medium` at most. A name the public or shared contract requires is exempt.
+2. The split: is the unit's size right for its behaviour count? A unit with more than 10 behaviours is a split
+   candidate, reported as `## The split` reports it, with `Steps` read as behaviours; the bytes
+   and paths reasons are unchanged.
+3. The tier, read against the criteria of `## The tier` with its Step criteria replaced: `difficult`
+   when the unit holds a novel algorithm, an unverified platform behaviour, or interfaces consumed from more than one subsystem;
+   `easy` when every behaviour is mechanical (a renamed output, a new refusal line, a constant);
+   else `doable`. An open design choice is not a criterion: a 1.3.1 unit leaves design to the builder.
 
 ## The pair
 
