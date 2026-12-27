@@ -100,8 +100,7 @@ which replace them for it; it has no Steps to grade.
     cited or testable, or a wrong item 1, is high.
 10. **Behaviours cover the Design range, Global constraints present (1.3.1).**
     The unit's behaviours cover the unit's Design range: every requirement of
-    the spec sections it cites is stated by a behaviour or named in the
-    unit's Interfaces. A Design-range requirement that no behaviour covers is
+    the spec sections it cites is stated by a behaviour. A Design-range requirement that no behaviour covers is
     high. The plan's `## Global constraints` lines appear verbatim, as under
     1.3.0; missing or altered is medium.
 11. **Proportion of the behaviours (1.3.1).** No behaviour line scripts the
