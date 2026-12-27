@@ -287,3 +287,54 @@ def test_holds_on_the_base_goes_straight_to_its_ruling(world, tmp_path, monkeypa
     assert located == ["B1 | behaviour: B1 holds on the base (mod.count already returns 2 on main)"]
     assert [entry["reason"] for entry in builder_contested] == ["mod.count already returns 2 on main"]
     assert sorted(p.name for p in (g.round_dir / "behaviour").iterdir()) == ["B2-base.txt", "B2-head.txt"]  # nothing for B1
+
+
+BRANCH = "superegm/sample-42aff4/U01"
+FOREMAN_LINE_RE = re.compile(r"^foreman-\d+-\d+ \| high \| (.+) \| regression: no \| (.+)$")
+
+
+def builder_worktree(world, tmp_path, monkeypatch, w):
+    """The builder's worktree on U01's branch at the prepared head, `refs/superegm/base` at the base as `launch`
+    fetches it, the working directory inside it and every temporary directory under `tmp_path`."""
+    temp = tmp_path / "temp"
+    temp.mkdir(exist_ok=True)
+    monkeypatch.setenv("TMPDIR", str(temp))
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
+    w.g("fetch", "-q", "--no-write-fetch-head", "origin", "+refs/heads/main:refs/superegm/base",
+        f"+refs/pull/{PR}/head:refs/heads/{BRANCH}", cwd=world.repo)
+    worktree = tmp_path / "wt"
+    w.g("worktree", "add", "-q", str(worktree), BRANCH, cwd=world.repo)
+    monkeypatch.chdir(worktree)
+    return worktree
+
+
+def precheck(world, w, tmp_path, pr_body):
+    """`superegm precheck --unit U01 --pr-body <file>`: its exit, its output and `(location, claim)` per counted finding."""
+    path = tmp_path / "pr_body.md"
+    path.write_text(pr_body, encoding="utf-8")
+    code, out = world.run("precheck", "--handoff", w.st.handoff_id, "--unit", UNIT, "--pr-body", path)
+    return code, out, [m.groups() for line in out.splitlines() if (m := FOREMAN_LINE_RE.match(line))]
+
+
+@pytest.mark.parametrize("line, code, printed", [
+    ("B1: pytest tests/unit/test_old.py::test_kept -q", 1, "behaviour: B1 passes on the base (pytest tests/unit/test_old.py::test_kept -q)"),
+    ("B1: holds on the base — mod.count already returns 2 on main", 0, "B1 holds on the base (mod.count already returns 2 on main)"),
+])
+def test_precheck_runs_the_behaviour_gate_as_collect_does(world, tmp_path, monkeypatch, line, code, printed):
+    # `superegm precheck --unit U01 --pr-body <file>` in the builder's worktree, the PR body mapping `line`, run twice;
+    # `first_claims` the claims of the findings the first run counts, `first_locations` their run locations, and
+    # `collect_claims` collect's claims on the same head but its `holds on the base` one
+    w = gate_world(world, tmp_path, monkeypatch, line, behaviours=("B1",))
+    builder_worktree(world, tmp_path, monkeypatch, w)
+    pr_body = pr_body_of((NEW_DOD,), line)
+    first_exit, first_out, first = precheck(world, w, tmp_path, pr_body)
+    first_claims = [claim for _, claim in first]
+    first_locations = [location for location, claim in first if claim.startswith("behaviour: ") and location != "B1"]
+    assert all(Path(location).is_file() for location in first_locations)  # the run's output, kept for the builder
+    precheck(world, w, tmp_path, pr_body)
+    first_locations_after_second_precheck = first_locations
+    monkeypatch.chdir(world.repo)
+    collect_claims = [claim for _, claim in collected(world, w)[0] if " holds on the base (" not in claim]
+    assert (first_exit, printed in first_out) == (code, True)
+    assert first_claims == collect_claims
+    assert not any(Path(location).exists() for location in first_locations_after_second_precheck)
