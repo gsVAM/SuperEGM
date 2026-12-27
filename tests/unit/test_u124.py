@@ -207,3 +207,42 @@ def test_a_fixes_line_that_declares_nothing(world, tmp_path, monkeypatch, case, 
     w = fix_world(world, tmp_path, monkeypatch, kw.pop("fixes", ()), **kw)
     located = scope_and_fix(collected(world, w)[0])
     assert located == expected
+
+
+B = "src/app/billing.py: pytest tests/unit/test_fix.py::{} -q — rounds half down"
+
+
+@pytest.mark.parametrize("fixes, expected", [
+    ([B.format("test_rounding")], []),
+    ([B.format("test_unrelated")], ["fix: src/app/billing.py passes … (pytest tests/unit/test_fix.py::test_unrelated -q)"]),
+    ([B.format("test_still_red")], ["fix: src/app/billing.py fails on the head (pytest tests/unit/test_fix.py::test_still_red -q)"]),
+    ([B.format("test_skips")], ["fix: src/app/billing.py ran no passing test (pytest tests/unit/test_fix.py::test_skips -q)"]),
+    (["src/app/billing.py: pytest tests/unit/test_fix.py::test_rounding -q; true — rounds half down"],
+     ["fix: src/app/billing.py command refused (…): pytest tests/unit/test_fix.py::test_rounding -q; true"]),
+    ([f"src/app/f{i}.py: pytest tests/unit/test_fix.py::test_f{i} -q — off by one" for i in range(1, 7)],
+     ["fix: src/app/f6.py command refused (…): pytest tests/unit/test_fix.py::test_f6 -q"]),
+    ([B.format("test_hangs")], ["fix: src/app/billing.py timed out … (pytest tests/unit/test_fix.py::test_hangs -q)"]),
+    (["src/@acme/util.py: pytest tests/unit/test_fix.py::test_unrelated -q — trims"],
+     ["fix: src/@ acme/util.py passes … (pytest tests/unit/test_fix.py::test_unrelated -q)"]),
+])
+def test_the_fix_test_fails_with_only_its_file_restored_and_passes_on_the_head(world, tmp_path, monkeypatch, fixes, expected):
+    # as Step 1, each declared path modified by the head; test_rounding and test_f<i> fail with their file restored and
+    # pass on the head, test_unrelated passes either way, test_still_red fails on the head, test_skips skips on the head,
+    # test_hangs outlasts the deadline in the restored clone;
+    # B1 maps a test that passes on the base; `…` is the builder's wording
+    paths = [line.split(": ", 1)[0] for line in fixes]
+    hangs = any("test_hangs" in line for line in fixes)
+    w = fix_world(world, tmp_path, monkeypatch, fixes, base={p: BUG for p in paths}, head={p: FIXED for p in paths},
+                  behaviours_map=f"B1: pytest {FIX_TEST}::test_base_ok -q", **({"foreman": {"run_timeout_minutes": 0.25}} if hangs else {}))
+    found, lines = collected(world, w)
+    round_dir = w.dir / "r1"
+    fix_claims = [claim for _, claim in found if claim.startswith("fix: ")]
+    run_locations = [location for location, claim in found if claim.startswith("fix: ") and location.startswith("fix/")]
+    refused_locations = {location for location, claim in found if claim.startswith("fix: ") and not location.startswith("fix/")}
+    behaviour_lines = [line for line in lines if " | behaviour: " in line]
+    fix_lines = [line for line in lines if " | fix: " in line]
+    assert behaviour_lines  # B1 passes on the base
+    assert len(fix_claims) == len(expected)
+    assert all(re.fullmatch(re.escape(e).replace("…", ".*"), c) for c, e in zip(fix_claims, expected))
+    assert all((round_dir / loc).is_file() for loc in run_locations) and refused_locations <= {"src/app/billing.py", "src/app/f6.py"}
+    assert all(lines.index(b) < lines.index(f) for b in behaviour_lines for f in fix_lines)
