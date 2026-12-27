@@ -17,6 +17,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -127,6 +128,30 @@ def dod_runs(items, worktree: Path, env: dict, deadline: float, out_dir: Path) -
     summary = last_line(out.read_text(encoding="utf-8", errors="replace") if out.is_file() else "")  # a run may unlink it
     runs[str(n)] = {"exit": code, "summary": summary, "paste_summary": paste, "timed_out": timed_out}
   return runs
+
+
+def run_mapped(command: str, cwd: Path, env: dict, deadline: float) -> dict:
+  """One behaviour map command run as `dod_runs` runs an item (1.3.1 design section 4.2): `/bin/sh -c` in `cwd`
+  with `env`, in its own process group killed on return and at `deadline`, its output (stdout and stderr) through
+  an unnamed temporary file. `{exit, summary, timed_out, out}`: `exit` None when the deadline cut it or left it
+  unstarted, `summary` the output's last non-blank line (None unstarted), `out` its whole output (`""` unstarted)."""
+  left = deadline - time.time()
+  if left <= 0:
+    return {"exit": None, "summary": None, "timed_out": True, "out": ""}
+  with tempfile.TemporaryFile() as sink:
+    p = subprocess.Popen(["/bin/sh", "-c", command], cwd=str(cwd), env=env, stdin=subprocess.DEVNULL,
+                         stdout=sink, stderr=subprocess.STDOUT, start_new_session=True)
+    try:
+      code, timed_out = p.wait(timeout=left), False
+      core.kill_group(p.pid)
+    except subprocess.TimeoutExpired:
+      core.kill_group(p.pid)
+      with contextlib.suppress(subprocess.TimeoutExpired):
+        p.wait(timeout=KILL_WAIT)
+      code, timed_out = None, True
+    sink.seek(0)
+    out = sink.read().decode("utf-8", errors="replace")
+  return {"exit": code, "summary": last_line(out), "timed_out": timed_out, "out": out}
 
 
 def check_command(command: str, heads: set) -> str | None:
