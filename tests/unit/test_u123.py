@@ -9,7 +9,9 @@ files; a 1.3.0 body is gated as in 1.3. Fixtures: conftest's `world` and test_fo
 
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -214,3 +216,59 @@ def test_each_mapped_command_fails_on_the_base_and_passes_on_the_head(world, tmp
     assert all((round_dir / location).is_file() for location in locations)  # each run's whole output, beside `dod/`
     assert len(set(locations)) == len(locations)  # one output file per run, so two B1 lines never share one
     assert all(lines.index(scope_line) < lines.index(line) for line in behaviour_lines)  # after scope and tdd-order
+
+
+C = "pytest tests/unit/test_new.py::{} -q".format
+HEAD_5 = {
+    "tests/unit/test_new.py": (
+        "import os\nimport subprocess\nimport time\n\n\n"
+        "def test_forges():\n    from mod import new\n"
+        "    subprocess.run(['git', 'config', 'credential.helper', 'evil'], check=True)\n    assert new() == 2\n\n\n"
+        "def test_env():\n    from mod import new\n"
+        "    assert (os.environ.get('GH_TOKEN'), os.environ.get('PIP_REQUIRE_VIRTUALENV')) == ('superegm-no-token', '1')\n\n\n"
+        "def test_kept():\n    from mod import count\n    assert count() == 2\n\n\n"
+        "def test_slow():\n    from mod import new\n    time.sleep(30)\n\n\n"
+        "def test_slow_base():\n    try:\n        from mod import new\n    except ImportError:\n        time.sleep(30)\n        raise\n"),
+}
+DOD_TEST = "pytest tests/unit/test_dod.py -q"
+
+
+def git_out(*args, cwd):
+    return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True).stdout.strip()
+
+
+@pytest.mark.parametrize("test, dod_sleeps, expected", [
+    ("test_forges", False, []),
+    ("test_env", False, []),
+    ("test_kept", False, [f"<output> | behaviour: B1 passes on the base ({C('test_kept')})"]),
+    ("test_slow", False, [f"<output> | behaviour: B1 timed out on the head ({C('test_slow')})"]),
+    ("test_slow_base", False, [f"<output> | behaviour: B1 timed out on the base ({C('test_slow_base')})",
+                               f"B1 | behaviour: B1 timed out on the head ({C('test_slow_base')})"]),
+    ("test_forges", True, [f"B1 | behaviour: B1 timed out on the base ({C('test_forges')})",
+                           f"B1 | behaviour: B1 timed out on the head ({C('test_forges')})"]),
+])
+def test_the_behaviour_runs_stay_in_the_hold_and_leave_nothing_behind(world, tmp_path, monkeypatch, test, dod_sleeps, expected):
+    # B1 maps `C(test)`; the DoD item is `Run `pytest tests/unit/test_dod.py -q``, whose one test sleeps 30 s when
+    # `dod_sleeps`; test_forges, test_env, test_slow and test_slow_base import `mod.new`, so fail on the base
+    # (test_slow_base sleeps 30 s there first); test_forges sets `credential.helper evil` in the checkout's git config
+    # and passes on the head; test_env passes on the head when GH_TOKEN is superegm-no-token and
+    # PIP_REQUIRE_VIRTUALENV is 1 (`run_env`); test_kept passes on the base; test_slow sleeps 30 s on the head;
+    # `foreman.run_timeout_minutes` 0.1, collect's one deadline; `found` is `(location, claim)` per `behaviour:` line;
+    # a cut run is located at its output file (`<output>`), a run the deadline left unstarted at `B1`
+    dod_file = "import time\n\n\ndef test_dod():\n    " + ("time.sleep(30)\n" if dod_sleeps else "pass\n")
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setenv("TMPDIR", str(temp))
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))  # every temporary directory collect makes, and only those
+    w = gate_world(world, tmp_path, monkeypatch, f"B1: {C(test)}", behaviours=("B1",), dod=(DOD_TEST,),
+                   head={**HEAD_5, "tests/unit/test_dod.py": dod_file}, foreman={"run_timeout_minutes": 0.1})
+    worktree_list_before = git_out("worktree", "list", "--porcelain", cwd=world.repo)
+    temp_entries_before = sorted(os.listdir(temp))
+    found = [(location, claim) for location, claim in collected(world, w)[0] if claim.startswith("behaviour:")]
+    worktree_list_after = git_out("worktree", "list", "--porcelain", cwd=world.repo)
+    temp_entries_after = sorted(os.listdir(temp))
+    credential_helper = git_out("config", "--get", "credential.helper", cwd=w.dir / "worktree")
+    assert [f"{'B1' if location == 'B1' else '<output>'} | {claim}" for location, claim in found] == expected
+    assert all((w.dir / "r1" / location).is_file() for location, _ in found if location != "B1")
+    assert credential_helper == ""  # the shared git config written back, as for the DoD runs
+    assert worktree_list_after == worktree_list_before and temp_entries_after == temp_entries_before
