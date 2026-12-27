@@ -1,6 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U10b's tests of the driver: report, decision open|rule, the wave skill body; the by-hand ruling read through `ruling_of` (U22); the foreman-verifies prose and the owner-only decision's allowed form (U25); the head's fifth decision point and the accept below the cap's skill texts (U35); the watchdog's stalled line, carve-out and skill lines (U31); the stalled-line rows set their 30 minutes explicitly (U100, 1.3 design section 3.3).
-# Modified by SuperEGM (gsVAM), 2026: U99's `GhError` re-pins, now exit 1 and the `gh:` line (1.3 design section 3.2); U103's re-pin of the by-hand ruling test, a comment edited before its record refused (1.3 design section 3.7).
+# Modified by SuperEGM (gsVAM), 2026: U99's `GhError` re-pins, now exit 1 and the `gh:` line (1.3 design section 3.2); U103's re-pin of the by-hand ruling test, a comment edited before its record refused (1.3 design section 3.7); the orders' sentence that a ruling waives the command as written (U128, 1.3.1 design section 4.2).
 
 """U10b: the pure functions the wave skill cites, `report`, `decision open|rule` and the skill body.
 Fixtures: conftest's `world`, `applied` and `make_pr` (U03/U07)."""
@@ -1455,6 +1455,15 @@ FORMS_PROSE = [("skills/wave/SKILL.md", "`closed`, `ruling`")] + [
 @pytest.mark.parametrize("path, needle", FORMS_PROSE)
 def test_the_wave_skill_and_the_orders_quote_the_ruling_forms(path, needle):
   assert needle in (SKILL.parents[2] / path).read_text(encoding="utf-8"), (path, needle)
+
+
+def test_the_orders_say_a_ruling_waives_the_command_as_written():
+  # spec §4.2: a `behaviour:` or `fix:` finding is ruled as a DoD finding, and its ruling waives the command as written, whole, so a builder maps
+  # one test per command; orders: builder_orders.md, whitespace folded
+  orders = " ".join((SKILL.parents[2] / "skills/wave/references/builder_orders.md").read_text(encoding="utf-8").split())
+  assert "`behaviour:`" in orders and "`fix:`" in orders
+  assert "waives the command as written" in orders
+  assert "one test per command wherever the test runner allows it" in orders
 
 
 @pytest.mark.parametrize("needle", [  # round 3 (PR #96 review): a ruling by comment continues as its point's typed section does
