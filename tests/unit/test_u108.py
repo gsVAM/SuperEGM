@@ -1,5 +1,6 @@
 # Copyright 2026 gsVAM. SPDX-License-Identifier: Apache-2.0
 # Added by SuperEGM (gsVAM), 2026: U108's tests: the `superegm-push` script, the allow-list, the orders' section, the per-form author rules, owner notes, the edited rule, the managed hooks, doctor's `managed:` line and the wave skill's probe (1.3 design section 3.7).
+# Modified by SuperEGM (gsVAM), 2026: the exact allow-lists re-pinned with the `superegm-messages` entry (U126, 1.3.1 design section 6.3).
 
 """U108 (spec section 3.7): builder launch, orders and what reaches the prompt."""
 
@@ -89,7 +90,8 @@ def test_allow_list_admits_no_git_rule_that_reaches_a_push(configured, body_text
   # `git push`; none survives, and the push script stays the one push entry
   tools = launch_builder.allowed_tools(configured, "superegm/h/U07", body_text, "/usr/local/bin/gh", bin=Path("/bin/U07_r1_bin"))
   assert [t for t in tools if t not in ("Read", "Bash(pytest:*)")] == [
-      "Bash(/bin/U07_r1_bin/superegm-push:*)", "Bash(/bin/U07_r1_bin/superegm-precheck:*)", "Bash(git reset --hard:*)"]
+      "Bash(/bin/U07_r1_bin/superegm-push:*)", "Bash(/bin/U07_r1_bin/superegm-precheck:*)",
+      "Bash(/bin/U07_r1_bin/superegm-messages:*)", "Bash(git reset --hard:*)"]
   kept = launch_builder.allowed_tools(["Bash(git add:*)", "Bash(git commit:*)", "Bash(git status:*)"], "superegm/h/U07", "", "/g")
   assert kept == ["Bash(git add:*)", "Bash(git commit:*)", "Bash(git status:*)"]
 
@@ -109,7 +111,8 @@ def test_allow_list_admits_no_runner_rule_that_reaches_a_push(configured, body_t
   # `git push` behind it; none survives, a DoD segment led by one adds none, and the push script stays the one push entry
   tools = launch_builder.allowed_tools(configured, "superegm/h/U07", body_text, "/usr/local/bin/gh", bin=Path("/bin/U07_r1_bin"))
   assert [t for t in tools if t not in ("Read", "Bash(pytest:*)")] == [
-      "Bash(/bin/U07_r1_bin/superegm-push:*)", "Bash(/bin/U07_r1_bin/superegm-precheck:*)", "Bash(git reset --hard:*)"]
+      "Bash(/bin/U07_r1_bin/superegm-push:*)", "Bash(/bin/U07_r1_bin/superegm-precheck:*)",
+      "Bash(/bin/U07_r1_bin/superegm-messages:*)", "Bash(git reset --hard:*)"]
   assert not any("push" in t or t.startswith(("Bash(env", "Bash(sh")) for t in
                  launch_builder.allowed_tools(configured, "superegm/h/U07", body_text, "/usr/local/bin/gh"))
 
