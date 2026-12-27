@@ -349,3 +349,18 @@ def test_precheck_reports_a_fix_finding_and_keeps_its_runs_output(world, tmp_pat
     collect_claims = [claim for _, claim in collected(world, w)[0]]
     assert first_exit == 1 and first_claims == collect_claims
     assert not any(Path(location).exists() for location in first_run_locations_after_second_precheck)
+
+
+@pytest.mark.parametrize("form, carried", [("1.3.1", True), ("1.3.0", False)])
+def test_the_astra_head_brief_names_the_fixes_exemption_for_a_1_3_1_body(world, tmp_path, monkeypatch, form, carried):
+    # `superegm prepare` writes `r<n>/astra_brief.md` for a unit of form `form` whose head review seats astra; neither
+    # its body nor its PR body says "product source"
+    monkeypatch.setattr(test_foreman.foreman_mod, "runner_path", lambda: "/x/runner.py")
+    body = body_131(("B1",), (FIX_DOD,)) if form == "1.3.1" else body_130(FIX_TEST, (FIX_DOD,))
+    assert "product source" not in body + pr_body_with()
+    w = fix_world(world, tmp_path, monkeypatch, body=body, astra={"enabled": True},
+                  rounds=[test_foreman.POSTED_R1], launches=test_foreman.TWO_LAUNCHES)
+    brief = (w.dir / "r2" / "astra_brief.md").read_text(encoding="utf-8")
+    brief_sections = re.findall(r"^# ([^\n]+)\n\n````\n", brief, re.M)
+    assert ("### Fixes" in brief and "product source" in brief) is carried
+    assert brief_sections == ["Unit body", "Spec range", "Diff", "CI", "PR body", "Comments", "Amendments", "Prior round"]
