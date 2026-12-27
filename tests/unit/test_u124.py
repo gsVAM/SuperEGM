@@ -306,3 +306,24 @@ def test_a_reasoned_scope_finding_is_matched_by_its_prefix(world, tmp_path, monk
     owned_by(w, "U07 of this handoff, landed in the saved status")
     round_2_claims = round_2_open_claims(world, w)
     assert not any(c.startswith(("changed path outside Scope paths", f"fix: {path}")) for c in round_2_claims)
+
+
+UNRELATED = "pytest tests/unit/test_fix.py::test_unrelated -q"
+PASSES_RESTORED = f"fix: src/app/billing.py passes with the file restored ({UNRELATED})"  # this builder's `passes …` wording
+
+
+@pytest.mark.parametrize("ruling, round_2_command, raised", [
+    ("owner: foreman-1-1 allowed — the restored file still fails another way", UNRELATED, False),
+    ("judges:p-1 recorded: foreman-1-1 finding overruled", UNRELATED, False),
+    ("owner: foreman-1-1 allowed — the restored file still fails another way", f"{UNRELATED} -x", True),
+    ("owner: foreman-1-1 finding upheld", UNRELATED, True),
+])
+def test_a_ruled_fix_finding_carries_by_path_kind_and_command(world, tmp_path, monkeypatch, ruling, round_2_command, raised):
+    # round 1 posted foreman-1-1 `fix: src/app/billing.py passes … (pytest tests/unit/test_fix.py::test_unrelated -q)`;
+    # `ruling` precedes round 2 on the same head, whose `### Fixes` declares src/app/billing.py with `round_2_command`
+    kw = ruling_kw(ruling)
+    w = fix_world(world, tmp_path, monkeypatch, [f"{BILLING}: {round_2_command} — rounds half down"],
+                  base={BILLING: BUG}, head={BILLING: FIXED},
+                  before=round_1_posted(world, kw, "fix/F1-restored.txt", PASSES_RESTORED), rounds=[test_foreman.POSTED_R1], **kw)
+    round_2_claims = round_2_open_claims(world, w)
+    assert any(c.startswith("fix: src/app/billing.py ") for c in round_2_claims) is raised
